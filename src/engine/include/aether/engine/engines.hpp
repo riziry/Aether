@@ -133,6 +133,7 @@ struct SpectrographBlock {
 
 class SpectrumEngine final : public MeasurementEngine {
 public:
+    static constexpr double kMaxHopSeconds = 0.04;  // longest time between two spectra (see rebuild)
     SpectrumEngine(int id, std::string name, SpectrumConfig cfg);
     [[nodiscard]] SpectrumConfig config() const;
     void setConfig(const SpectrumConfig& cfg);
@@ -158,7 +159,7 @@ private:
     double fs_ = 0.0;
     std::unique_ptr<dsp::FrameSpectrum> spec_;
     dsp::SpectralAverager<double> avg_;
-    std::vector<double> weight_, frame_, avgOut_, peak_;
+    std::vector<double> weight_, weightA_, weightC_, frame_, avgOut_, peak_;
     // Harmonic analysis runs on its own Blackman-Harris spectrum (sidelobes -92 dB) unless the display window is
     // already that: a Hann window's leakage around the fundamental reads as about 2 % THD+N on a clean tone.
     std::unique_ptr<dsp::FrameSpectrum> harmSpec_;
@@ -170,6 +171,7 @@ private:
     std::size_t hop_ = 0;
     std::int64_t nextEnd_ = -1;
     double lastPublish_ = -1.0, lastFrameTime_ = -1.0, lastPeakUpdate_ = 0.0;
+    bool unpublished_ = false;  // frames averaged since the last publish
     std::vector<std::pair<std::size_t, std::size_t>> colBins_;
     ResultSlot<SpectrumResult> slot_;
 

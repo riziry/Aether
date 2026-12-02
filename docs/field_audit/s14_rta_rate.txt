@@ -1,0 +1,13 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S14 DSP load through the engine (virtual cable, real-time, 48 kHz): analysis-thread busy fraction
+    0 RTA (32K, 75 %) +  0 TF (MTW) + 0 SPL: analysis load   0.4 %, input overflows 0
+    1 RTA (32K, 75 %) +  0 TF (MTW) + 0 SPL: analysis load   4.2 %, input overflows 0
+    0 RTA (32K, 75 %) +  1 TF (MTW) + 0 SPL: analysis load   8.5 %, input overflows 0
+    0 RTA (32K, 75 %) +  0 TF (MTW) + 1 SPL: analysis load   2.4 %, input overflows 0
+    1 RTA (32K, 75 %) +  1 TF (MTW) + 1 SPL: analysis load  13.3 %, input overflows 0
+    4 RTA (32K, 75 %) +  4 TF (MTW) + 2 SPL: analysis load  29.8 %, input overflows 0
+    8 RTA (32K, 75 %) +  8 TF (MTW) + 4 SPL: analysis load  38.1 %, input overflows 0
+    0 RTA (32K, 75 %) + 16 TF (MTW) + 0 SPL: analysis load  47.2 %, input overflows 0
+
+done

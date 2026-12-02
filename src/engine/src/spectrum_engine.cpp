@@ -58,6 +58,10 @@ void SpectrumEngine::rebuild(double fs) {
     spec_ = std::make_unique<dsp::FrameSpectrum>(n, cfg_.window);
     const std::size_t nb = n / 2 + 1;
     hop_ = std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(static_cast<double>(n) * (1.0 - std::clamp(cfg_.overlap, 0.0, 0.875)))));
+    // A new spectrum at least every 40 ms (25/s) whatever the FFT size. With the overlap alone a 16K FFT at 50 %
+    // updates every 171 ms and a 128K FFT every 1.4 s, which reads as lag. Extra frames only add overlap: the
+    // window length (frequency resolution) is unchanged, and time constants below are in seconds.
+    hop_ = std::min(hop_, std::max<std::size_t>(1, static_cast<std::size_t>(std::lround(fs * kMaxHopSeconds))));
     const double hopSec = static_cast<double>(hop_) / fs;
     std::size_t fifo = cfg_.averageFrames;
     if (cfg_.averaging == dsp::AverageMode::Fifo && cfg_.fifoByTime)
@@ -77,12 +81,18 @@ void SpectrumEngine::rebuild(double fs) {
     samples_.assign(n, 0.0f);
     peak_.clear();
     weight_.assign(nb, 1.0);
+    weightA_.assign(nb, 0.0);
+    weightC_.assign(nb, 0.0);
     const double df = fs / static_cast<double>(n);
     for (std::size_t k = 0; k < nb; ++k) {
         const double f = static_cast<double>(k) * df;
         double db = dsp::weightingDb(cfg_.weighting, f);
         if (cfg_.useCustomWeighting && !cfg_.customWeighting.empty()) db += cfg_.customWeighting.at(std::max(f, 1.0));
         weight_[k] = k == 0 ? 0.0 : dsp::dbToPower(db);
+        if (k > 0) {  // broadband LA/LC are computed on every publish: keep the weightings ready
+            weightA_[k] = dsp::dbToPower(dsp::weightingDb(dsp::Weighting::A, f));
+            weightC_[k] = dsp::dbToPower(dsp::weightingDb(dsp::Weighting::C, f));
+        }
     }
     bands_.clear();
     if (cfg_.bandFraction > 0) {
@@ -172,9 +182,13 @@ void SpectrumEngine::process(const ProcessContext& ctx) {
             while (sgRows_.size() > std::max<std::size_t>(cfg_.spectrographHistory, 16)) sgRows_.pop_front();
         }
     }
+    // At most 30 spectra a second. A frame that arrives too soon after the last publish is kept pending and goes
+    // out on a later pass (the analysis thread runs every few ms) instead of waiting for the next frame.
+    if (done > 0) unpublished_ = true;
     const double now = ctx.timeSeconds();
-    if (done > 0 && (lastPublish_ < 0.0 || now - lastPublish_ >= 1.0 / 30.0)) {
+    if (unpublished_ && (lastPublish_ < 0.0 || now - lastPublish_ >= 1.0 / 30.0)) {
         lastPublish_ = now;
+        unpublished_ = false;
         publish(ctx);
     }
 }
@@ -201,8 +215,8 @@ void SpectrumEngine::publish(const ProcessContext& ctx) {
         const double p = avgOut_[k];
         weighted[k] = p * weight_[k];
         sz += p;
-        sa += p * dsp::dbToPower(dsp::weightingDb(dsp::Weighting::A, f));
-        sc += p * dsp::dbToPower(dsp::weightingDb(dsp::Weighting::C, f));
+        sa += p * weightA_[k];
+        sc += p * weightC_[k];
         sw += weighted[k];
         r->freq[k - 1] = f;
         r->lineDb[k - 1] = static_cast<float>(dsp::meanSquareToDbfs(weighted[k] * corr) + r->offsetDb);

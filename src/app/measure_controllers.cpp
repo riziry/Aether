@@ -10,6 +10,7 @@
 #include <QUrl>
 
 #include <cmath>
+#include <limits>
 
 namespace aether::app {
 
@@ -759,6 +760,8 @@ void RtaController::tick() {
                 r["frames"] = static_cast<int>(res->frames);
                 r["fft"] = static_cast<int>(res->fftSize);
                 r["resolution"] = res->sampleRate / static_cast<double>(res->fftSize);
+                // The window length is the RTA's inherent time smear: a change takes this long to show fully.
+                r["windowMs"] = 1000.0 * static_cast<double>(res->fftSize) / res->sampleRate;
                 if (res->harmonics.valid) {
                     r["thdPercent"] = res->harmonics.thdPercent();
                     r["thdnPercent"] = res->harmonics.thdnPercent();
@@ -775,6 +778,35 @@ void RtaController::tick() {
         readout_ = r;
         emit readoutChanged();
         emit curvesChanged();
+    }
+}
+
+// A narrowband spectrum as plot points, at most about 2 x 2000. Long FFTs have up to 65 536 bins, far more than
+// the plot has pixels, and the curves are rebuilt up to 25 times a second. Per log-spaced column the lowest and
+// highest bin are kept, in frequency order, so peaks and notches survive.
+static void addReduced(PlotCurve& c, const std::vector<double>& f, const std::vector<float>& db) {
+    constexpr int kColumns = 2000;
+    const std::size_t n = std::min(f.size(), db.size());
+    c.points.reserve(static_cast<int>(std::min<std::size_t>(n, 2 * kColumns + 2)));
+    if (n <= 2 * static_cast<std::size_t>(kColumns)) {
+        for (std::size_t i = 0; i < n; ++i) c.points << QPointF(f[i], db[i]);
+        return;
+    }
+    const double lo = std::max(f.front(), 1e-3);
+    const double step = std::log(std::max(f[n - 1], lo * 1.001) / lo) / kColumns;
+    std::size_t i = 0;
+    for (int col = 1; i < n; ++col) {
+        const double edge = col >= kColumns ? std::numeric_limits<double>::infinity() : lo * std::exp(step * col);
+        std::size_t j = i, iMin = i, iMax = i;
+        while (j < n && (j == i || f[j] < edge)) {
+            if (db[j] < db[iMin]) iMin = j;
+            if (db[j] > db[iMax]) iMax = j;
+            ++j;
+        }
+        const std::size_t a = std::min(iMin, iMax), b = std::max(iMin, iMax);
+        c.points << QPointF(f[a], db[a]);
+        if (b != a) c.points << QPointF(f[b], db[b]);
+        i = j;
     }
 }
 
@@ -804,8 +836,7 @@ QVector<PlotCurve> RtaController::curves(int kind) const {
         c.color = col;
         c.width = 1.4f;
         c.dashed = stale;
-        c.points.reserve(static_cast<int>(r->freq.size()));
-        for (std::size_t i = 0; i < r->freq.size(); ++i) c.points << QPointF(r->freq[i], r->lineDb[i]);
+        addReduced(c, r->freq, r->lineDb);
         out << c;
         if (!r->peakDb.empty()) {
             PlotCurve p;
@@ -813,7 +844,7 @@ QVector<PlotCurve> RtaController::curves(int kind) const {
             p.color = col.lighter(150);
             p.color.setAlphaF(0.7f);
             p.width = 1.0f;
-            for (std::size_t i = 0; i < r->freq.size() && i < r->peakDb.size(); ++i) p.points << QPointF(r->freq[i], r->peakDb[i]);
+            addReduced(p, r->freq, r->peakDb);
             out << p;
         }
     }

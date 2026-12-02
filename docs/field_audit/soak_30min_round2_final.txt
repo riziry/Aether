@@ -1,0 +1,66 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S18 Soak: 30 min, 4 RTA (32K, 75 %) + 4 TF (MTW, FIFO 8, tracking on) + 2 SPL (1 s log intervals) through the virtual cable
+   t=    60 s process CPU 0.39 cores (all threads, last 10 s)
+   t=    60 s load  28.6 % mem  188.6 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 120
+   t=   120 s process CPU 0.35 cores (all threads, last 10 s)
+   t=   120 s load  30.3 % mem  208.8 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 240
+   t=   180 s process CPU 0.36 cores (all threads, last 10 s)
+   t=   180 s load  33.7 % mem  202.0 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 360
+   t=   240 s process CPU 0.37 cores (all threads, last 10 s)
+   t=   240 s load  32.7 % mem  207.1 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 480
+   t=   300 s process CPU 0.37 cores (all threads, last 10 s)
+   t=   300 s load  28.1 % mem  211.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 600
+   t=   360 s process CPU 0.38 cores (all threads, last 10 s)
+   t=   360 s load  28.5 % mem  209.4 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 720
+   t=   420 s process CPU 0.36 cores (all threads, last 10 s)
+   t=   420 s load  27.3 % mem  210.5 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 840
+   t=   481 s process CPU 0.35 cores (all threads, last 10 s)
+   t=   481 s load  28.5 % mem  209.0 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 960
+   t=   541 s process CPU 0.31 cores (all threads, last 10 s)
+   t=   541 s load  29.7 % mem  209.6 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1080
+   t=   601 s process CPU 0.36 cores (all threads, last 10 s)
+   t=   601 s load  33.1 % mem  210.4 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 1200
+   t=   661 s process CPU 0.37 cores (all threads, last 10 s)
+   t=   661 s load  30.4 % mem  209.1 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 1320
+   t=   721 s process CPU 0.38 cores (all threads, last 10 s)
+   t=   721 s load  32.2 % mem  209.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1440
+   t=   781 s process CPU 0.34 cores (all threads, last 10 s)
+   t=   781 s load  28.2 % mem  209.0 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 1560
+   t=   841 s process CPU 0.36 cores (all threads, last 10 s)
+   t=   841 s load  31.6 % mem  207.3 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 1680
+   t=   901 s process CPU 0.39 cores (all threads, last 10 s)
+   t=   901 s load  32.6 % mem  207.8 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1800
+   t=   961 s process CPU 0.34 cores (all threads, last 10 s)
+   t=   961 s load  27.0 % mem  212.6 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 1920
+   t=  1021 s process CPU 0.46 cores (all threads, last 10 s)
+   t=  1021 s load  25.8 % mem  207.6 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 2042
+   t=  1081 s process CPU 0.54 cores (all threads, last 10 s)
+   t=  1081 s load  97.1 % mem  207.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 2160
+   t=  1141 s process CPU 0.88 cores (all threads, last 10 s)
+   t=  1141 s load  71.1 % mem  210.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 2282
+   t=  1201 s process CPU 0.85 cores (all threads, last 10 s)
+   t=  1201 s load  66.3 % mem  208.3 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 2402
+   t=  1261 s process CPU 0.38 cores (all threads, last 10 s)
+   t=  1261 s load  30.7 % mem  206.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 2522
+   t=  1321 s process CPU 0.36 cores (all threads, last 10 s)
+   t=  1321 s load  31.8 % mem  207.8 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 2642
+   t=  1381 s process CPU 0.42 cores (all threads, last 10 s)
+   t=  1381 s load  31.2 % mem  207.1 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 2762
+   t=  1441 s process CPU 0.35 cores (all threads, last 10 s)
+   t=  1441 s load  29.7 % mem  208.0 MB, input overflows 0, output xruns 0, TF median -6.019 dB, delay 1.000 ms, SPL records 2882
+   t=  1501 s process CPU 0.34 cores (all threads, last 10 s)
+   t=  1501 s load  28.0 % mem  208.3 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 3002
+   t=  1561 s process CPU 0.33 cores (all threads, last 10 s)
+   t=  1561 s load  25.0 % mem  208.6 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 3122
+   t=  1622 s process CPU 0.37 cores (all threads, last 10 s)
+   t=  1622 s load  29.4 % mem  208.6 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 3242
+   t=  1682 s process CPU 0.37 cores (all threads, last 10 s)
+   t=  1682 s load  30.8 % mem  208.5 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 3362
+   t=  1742 s process CPU 0.36 cores (all threads, last 10 s)
+   t=  1742 s load  31.8 % mem  210.8 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 3482
+   t=  1802 s process CPU 0.40 cores (all threads, last 10 s)
+   t=  1802 s load  30.0 % mem  208.5 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 3602
+   mean load 33.6 %, max 97.1 %, memory 184.5 -> 208.5 MB
+
+done

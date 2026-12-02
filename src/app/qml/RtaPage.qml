@@ -148,7 +148,10 @@ Item {
                     HoverHandler { id: toneHover }
                 }
                 Text {
-                    text: page.rta.readout.fft ? "FFT " + page.rta.readout.fft + " · Δf " + Theme.num(page.rta.readout.resolution, 2) + " Hz · " + page.rta.readout.frames + " frames" : "no data"
+                    text: page.rta.readout.fft ? "FFT " + page.rta.readout.fft + " · Δf " + Theme.num(page.rta.readout.resolution, 2) + " Hz · window " + Theme.num(page.rta.readout.windowMs, 0) + " ms · " + page.rta.readout.frames + " frames" : "no data"
+                    ToolTip.text: "The window is the time each spectrum covers: a change in the signal takes about this long to show fully.\nLarger FFTs resolve lower frequencies but react more slowly. The display still updates 25 times a second."
+                    ToolTip.visible: windowHover.hovered
+                    HoverHandler { id: windowHover }
                     color: Theme.muted; font.pixelSize: 10
                 }
             }

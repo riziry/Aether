@@ -519,6 +519,28 @@ TEST_CASE("AUD-24 RTA THD+N of a clean tone is not limited by the display window
     CHECK(r->harmonics.thdnPercent() < 0.05);  // the Hann display spectrum alone gives about 2.2 %
 }
 
+TEST_CASE("AUD-25 the RTA updates at least 20 times a second at any FFT size", "[engine][audit]") {
+    // Before: a new spectrum every FFT x (1 - overlap) samples, so 64K at 50 % updated every 0.68 s.
+    FaultRig rig;
+    for (std::size_t n : {16384u, 65536u, 131072u}) {
+        engine::SpectrumConfig sc;
+        sc.channel = rig.ref;
+        sc.fftSize = n;
+        sc.overlap = 0.5;
+        auto rta = rig.eng->addSpectrumEngine("RTA", sc);
+        waitSeconds(static_cast<double>(n) / kFs + 0.5);  // first full window
+        const auto s0 = rta->resultSequence();
+        waitSeconds(2.0);
+        const auto updates = rta->resultSequence() - s0;
+        auto r = rta->result();
+        REQUIRE(r);
+        INFO("FFT " << n << ": " << updates << " updates in 2 s");
+        CHECK(updates >= 40);
+        CHECK(r->levelZ == Approx(-20.0).margin(1.0));  // pink noise at -20 dBFS: levels unchanged
+        rig.eng->removeEngine(rta->id());
+    }
+}
+
 TEST_CASE("AUD-04/05 input loss: stale readings and an explicit gap in the SPL log", "[engine][audit]") {
     FaultRig rig;
     engine::SplMeterConfig sc;

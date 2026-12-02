@@ -310,8 +310,8 @@ Two-hour soak, 00:20–02:20:
 Retested on 3 December 2026 with the same scenarios. The raw output is in
 [field_audit/round2_after.txt](field_audit/round2_after.txt).
 - **Regression tests:** changes that can be tested without the UI have a regression test in
-  `tests/test_field_audit.cpp`, the last column of the table. Seventeen of the suite's 69 test cases are field-audit
-  tests, and all 69 pass. Each test was confirmed to catch its bug where that was possible:
+  `tests/test_field_audit.cpp`, the last column of the table. Eighteen of the suite's 70 test cases are field-audit
+  tests, and all 70 pass. Each test was confirmed to catch its bug where that was possible:
   - **AUD-17:** the old layout was put back temporarily; all four checks failed, and they pass with the fix.
   - **R2-D3:** the test runs the old method alongside and shows it failing.
   - **AUD-24:** the test failed on the old engine code (2.61 %).
@@ -343,6 +343,7 @@ Retested on 3 December 2026 with the same scenarios. The raw output is in
 | #12 | Tracking and drift probes use a 1.25 × range search block instead of 3 × | Engine tests and S19 still pass | existing | **Implemented** |
 | AUD-23 | Engine lists (RTA, TF) refresh whenever an engine's state changes, not only when a banner changes | UI with `--demo-tone`: a live RTA engine was labelled NO DATA with 57 frames in its readout and no banner; after: no label. TF list also checked | — | **Fixed and verified** [UI] |
 | AUD-24 | With harmonic analysis on, the RTA also averages a Blackman-Harris spectrum (−92 dB sidelobes) and analyses that, unless the display window already is Blackman-Harris | Clean −30 dBFS tone half a bin off, Hann display: THD+N 2.250 % → 0.005 % (UI); engine test −20 dBFS: 0.0047 % | AUD-24 (2.61 % on the old code) | **Fixed and verified** [SIM-E, UI] |
+| AUD-25 | Reported by the user: the RTA lags above FFT 2048, badly from 16384. A new spectrum came only every FFT × (1 − overlap) samples: 171 ms at 16K, 0.68 s at 64K, 1.4 s at 128K. Now at least every 40 ms at any size: more overlap, same window and resolution. A frame that arrives too soon after a publish is published shortly after, not dropped. LA/LC weightings are precomputed; they were recomputed per bin on every publish. The RTA sends at most about 4000 points per curve to the plot. The readout shows the window length, which is the inherent time smear | Engine: 16K/64K/128K at 50 % went from about 12/3/1.5 to 23.5/23.5/24 spectra per second, levels unchanged. S14 analysis load: 1 RTA 32K 4.0 → 5.2 %; 8 RTA + 8 TF + 4 SPL 43.0 → 36.8 % ([field_audit/s14_rta_rate.txt](field_audit/s14_rta_rate.txt)) | AUD-25 | **Fixed and verified** [SIM-E, UI: FFT 16384 readout "window 341 ms · 242 frames" after about 10 s, about 24 spectra/s; the old rule gave about 6/s] |
 | R2-D7 (part) | Tone level in the RTA readout: power of the fundamental's whole spectral peak, independent of where the tone falls between bins | UI with `--demo-tone 1000.488`: "tone −30.00 dBFS" for the −30 dBFS generator; the Hann line peaks about 1.4 dB lower. Unit test: within 0.02 dB at 5 bin offsets for Hann, Blackman-Harris and flat-top | R2-D7 | **Implemented and verified** [SIM-O, UI] |
 
 ### Defects found while retesting
@@ -387,6 +388,12 @@ sum was marked as noise, about 6 % coherence, although the other source fully ca
   leaks about −31 dB of its power outside the ±2-bin lobe that is counted as the fundamental.
 - **Effect:** a digitally clean tone read THD+N 2.2–2.6 %. A technician checking an amplifier or DI box with a sine
   would blame the device under test. THD alone was correct (0.000 %).
+
+**Soak of the near-final build** (30 min, S18, before AUD-25): 0 overflows, 0 xruns; SPL records 2 per second;
+memory 184.5 → 208.5 MB with the last third flat at 207–208 MB; process CPU 0.35–0.42 cores against 0.55 before
+round 2. The load peak of 97 % fell while builds ran alongside
+([field_audit/soak_30min_round2_final.txt](field_audit/soak_30min_round2_final.txt)). AUD-25 changed the RTA engine
+afterwards; its cost is measured in S14 above, and no long soak has run on it yet.
 
 **Still open after round 2:**
 - **Needs interaction:** keyboard shortcuts, the preset box click and user-preset saving, and the PNG save dialog
