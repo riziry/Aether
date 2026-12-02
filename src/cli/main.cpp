@@ -350,15 +350,18 @@ int cmdIr(const Args& a) {
     print(std::format("onset {:.2f} ms  peak {:.2f} ms  distance {:.2f} m (c = {:.1f} m/s)\n", r.onsetMs, r.peakMs, r.distanceM, cfg.speedOfSound));
     auto row = [&](const dsp::BandParameters& b) {
         auto v = [](double x, const char* f) { return std::isfinite(x) ? std::vformat(f, std::make_format_args(x)) : std::string("    -"); };
-        print(std::format("{:>6} {} {} {} {} {} {} {} {} {} {}{}\n", b.label, v(b.edt.seconds, "{:6.2f}"), v(b.t20.seconds, "{:6.2f}"),
-                          v(b.t30.seconds, "{:6.2f}"), v(b.c50, "{:6.1f}"), v(b.c80, "{:6.1f}"), v(b.d50 * 100.0, "{:6.1f}"), v(b.tsMs, "{:6.0f}"),
-                          v(b.inrDb, "{:6.1f}"), v(b.truncationSeconds, "{:6.2f}"), v(b.curvaturePercent, "{:6.1f}"),
-                          b.lundebyConverged ? "" : "  *"));
+        // '!' marks a decay time below the ISO 3382 dynamic-range requirement
+        auto flag = [](const dsp::DecayFit& fit, bool ok) { return fit.valid && !ok ? "!" : " "; };
+        print(std::format("{:>6} {}{} {}{} {}{} {} {} {} {} {} {} {}{}\n", b.label, v(b.edt.seconds, "{:6.2f}"), flag(b.edt, b.edtRangeOk),
+                          v(b.t20.seconds, "{:6.2f}"), flag(b.t20, b.t20RangeOk), v(b.t30.seconds, "{:6.2f}"), flag(b.t30, b.t30RangeOk),
+                          v(b.c50, "{:6.1f}"), v(b.c80, "{:6.1f}"), v(b.d50 * 100.0, "{:6.1f}"), v(b.tsMs, "{:6.0f}"), v(b.inrDb, "{:6.1f}"),
+                          v(b.truncationSeconds, "{:6.2f}"), v(b.curvaturePercent, "{:6.1f}"), b.lundebyConverged ? "" : "  *"));
     };
-    print("  band    EDT    T20    T30    C50    C80   D50%   Ts ms  INR dB trunc s curv%\n");
+    print("  band     EDT     T20     T30    C50    C80   D50%   Ts ms  INR dB trunc s curv%\n");
     row(r.broadbandZ);
     row(r.broadbandA);
     for (const auto& b : r.bands) row(b);
+    print("  ! = below the ISO 3382 dynamic-range requirement (INR >= 20/35/45 dB for EDT/T20/T30)   * = Lundeby did not converge\n");
     if (r.sti.valid)
         print(std::format("STI {:.3f} ({})  STIPA {:.3f}  CIS {:.3f}  ALcons {:.1f} %{}\n", r.sti.sti, dsp::stiQualification(r.sti.sti), r.sti.stipa,
                           r.sti.cis, r.sti.alconsPercent, r.sti.maskingApplied ? "  [masking+threshold]" : "  [no level corrections]"));
@@ -372,8 +375,11 @@ int cmdIr(const Args& a) {
         j["peakMs"] = r.peakMs;
         j["distanceM"] = r.distanceM;
         auto band = [](const dsp::BandParameters& b) {
-            return nlohmann::json{{"label", b.label}, {"edt", b.edt.seconds}, {"t20", b.t20.seconds}, {"t30", b.t30.seconds}, {"c50", b.c50},
-                                  {"c80", b.c80}, {"d50", b.d50}, {"tsMs", b.tsMs}, {"inrDb", b.inrDb}};
+            return nlohmann::json{{"label", b.label},        {"edt", b.edt.seconds},          {"t20", b.t20.seconds},
+                                  {"t30", b.t30.seconds},     {"c50", b.c50},                  {"c80", b.c80},
+                                  {"d50", b.d50},             {"tsMs", b.tsMs},                {"inrDb", b.inrDb},
+                                  {"edtRangeOk", b.edtRangeOk}, {"t20RangeOk", b.t20RangeOk}, {"t30RangeOk", b.t30RangeOk},
+                                  {"rt", b.rt},               {"rtSource", b.rtSource},        {"rtRangeOk", b.rtRangeOk}};
         };
         j["bands"] = nlohmann::json::array();
         j["bands"].push_back(band(r.broadbandZ));

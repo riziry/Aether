@@ -5,6 +5,7 @@
 #include "aether/data/json_io.hpp"
 #include "aether/dsp/octave.hpp"
 
+#include <QDateTime>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPdfWriter>
@@ -121,8 +122,23 @@ QVariantMap SplController::readingsMap(const Meter& m) const {
     r["channelName"] = app_->channelLabel(m.engine->config().channel);
     r["leqWindow"] = m.engine->config().leqWindowSeconds;
     r["logging"] = activeLogs_.contains(m.engine->id());
+    // Calibration provenance: how and when this input was calibrated (shown on the meter).
+    if (auto ch = app_->engine().channel(m.engine->config().channel); ch && ch->calibration.valid) {
+        r["calMethod"] = q(ch->calibration.method);
+        const auto t = QDateTime::fromString(q(ch->calibration.timestampUtc), Qt::ISODate);
+        r["calDate"] = t.isValid() ? t.toLocalTime().toString("dd MMM yyyy HH:mm") : q(ch->calibration.timestampUtc);
+        r["calReference"] = ch->calibration.referenceLevelDb;
+    }
     auto s = m.engine->readings();
-    if (!s) return r;
+    if (!s) {
+        r["stale"] = true;
+        r["inputConnected"] = false;
+        return r;
+    }
+    // Signal integrity: frozen levels must not look live.
+    r["stale"] = s->stale;
+    r["inputConnected"] = s->inputConnected;
+    r["dataAge"] = s->dataAgeSeconds;
     const auto& l = s->levels;
     r["calibrated"] = s->calibrated;
     r["unit"] = s->calibrated ? "dB SPL" : "dBFS";
@@ -181,18 +197,45 @@ void SplController::tick() {
         recs.swap(pendingIntervals_);
     }
     for (const auto& r : recs) {
+        Meter* meter = nullptr;
         for (auto& m : meters2_)
-            if (m.engine->id() == r.engineId) {
-                if (m.t0 < 0) m.t0 = r.endTimeSeconds;
-                m.intervals.emplace_back(r.endTimeSeconds - m.t0, r.interval.laeq);
-                while (m.intervals.size() > 20000) m.intervals.pop_front();
+            if (m.engine->id() == r.engineId) meter = &m;
+        const auto log = activeLogs_.find(r.engineId);
+        using Kind = engine::SplIntervalRecord::Kind;
+        if (r.kind == Kind::GapStart || r.kind == Kind::GapEnd) {
+            // Outages go into the (hash-chained) log so a report can never look complete when it is not.
+            const QString label = meter ? meter->label : QString("meter %1").arg(r.engineId);
+            if (r.kind == Kind::GapStart) {
+                if (meter && meter->t0 >= 0) meter->intervals.emplace_back(r.endTimeSeconds - meter->t0, kNaN);  // break the chart
+                app_->logEvent("SPL", label + ": input lost — no audio, levels are not being measured");
+                if (log != activeLogs_.end())
+                    app_->splLogger().event(log->second, "input-lost", (label + ": input lost, no audio; not measuring").toStdString(), 0.0);
+            } else {
+                app_->logEvent("SPL", label + QString(": input restored after %1 s without audio").arg(r.gapSeconds, 0, 'f', 1));
+                if (log != activeLogs_.end())
+                    app_->splLogger().event(log->second, "input-restored",
+                                            (label + QString(": input restored after %1 s without audio").arg(r.gapSeconds, 0, 'f', 1)).toStdString(),
+                                            r.gapSeconds);
             }
-        if (auto it = activeLogs_.find(r.engineId); it != activeLogs_.end()) app_->splLogger().push(it->second, r);
+            continue;
+        }
+        if (meter) {
+            if (meter->t0 < 0) meter->t0 = r.endTimeSeconds;
+            meter->intervals.emplace_back(r.endTimeSeconds - meter->t0, r.interval.laeq);
+            while (meter->intervals.size() > 20000) meter->intervals.pop_front();
+        }
+        if (log != activeLogs_.end()) app_->splLogger().push(log->second, r);
     }
     const double now = app_->engine().timeSeconds();
     QVariantList list;
     for (auto& m : meters2_) {
         QVariantMap r = readingsMap(m);
+        if (r["stale"].toBool()) {
+            // Frozen values: no threshold events, and a break in the history chart.
+            if (!m.history.empty() && !std::isnan(m.history.back().y())) m.history.emplace_back(now, kNaN);
+            list << r;
+            continue;
+        }
         if (r.contains("metricValue")) {
             const double v = r["metricValue"].toDouble();
             const bool alarm = v >= m.alarm, warn = v >= m.warning;
@@ -345,8 +388,8 @@ QString SplController::exportLog(qint64 id, const QString& format, const QUrl& f
     y += 50;
     p.setFont(body);
     const QString unit = info->calibrated ? "dB SPL" : "dBFS (uncalibrated)";
-    double sumA = 0, sumC = 0, secs = 0, maxF = -1e9, maxPk = -1e9;
-    int records = 0, alarms = 0, notes = 0;
+    double sumA = 0, sumC = 0, secs = 0, maxF = -1e9, maxPk = -1e9, gapSecs = 0;
+    int records = 0, alarms = 0, notes = 0, gaps = 0, partial = 0;
     for (const auto& e : entries) {
         if (e.type == "record") {
             sumA += e.seconds * std::pow(10.0, e.laeq / 10.0);
@@ -355,10 +398,15 @@ QString SplController::exportLog(qint64 id, const QString& format, const QUrl& f
             maxF = std::max(maxF, e.lafMax);
             maxPk = std::max(maxPk, e.lcpk);
             ++records;
+            if (!e.text.empty()) ++partial;
         } else if (e.type == "alarm" || e.type == "warning") {
             ++alarms;
         } else if (e.type == "note") {
             ++notes;
+        } else if (e.type == "input-lost") {
+            ++gaps;
+        } else if (e.type == "input-restored") {
+            gapSecs += e.level;
         }
     }
     const QStringList lines = {
@@ -368,7 +416,10 @@ QString SplController::exportLog(qint64 id, const QString& format, const QUrl& f
         "Levels: " + unit + (info->calibrated ? QString("  (calibration offset %1 dB; software calibration, not a certified sound level meter)").arg(info->calibrationOffsetDb, 0, 'f', 2) : QString()),
         QString("Location compensation: %1 dB %2").arg(info->compensationDb, 0, 'f', 1).arg(q(info->compensationNote)),
         QString("Integrity: %1 (%2)").arg(integrity.ok ? "verified" : "FAILED").arg(q(integrity.message)),
-        QString("Duration %1 min, %2 intervals of %3 s, %4 alarms/warnings, %5 notes").arg(secs / 60.0, 0, 'f', 1).arg(records).arg(info->intervalSeconds).arg(alarms).arg(notes),
+        QString("Measured audio %1 min, %2 intervals of %3 s, %4 alarms/warnings, %5 notes").arg(secs / 60.0, 0, 'f', 1).arg(records).arg(info->intervalSeconds).arg(alarms).arg(notes),
+        gaps == 0 ? QString("Coverage: no input outages recorded")
+                  : QString("COVERAGE: %1 input outage(s), %2 s without audio, %3 partial interval(s) — levels above cover measured audio only")
+                        .arg(gaps).arg(gapSecs, 0, 'f', 1).arg(partial),
         secs > 0 ? QString("LAeq %1   LCeq %2   LAFmax %3   LCpeak max %4  (%5)")
                        .arg(10 * std::log10(sumA / secs), 0, 'f', 1).arg(10 * std::log10(sumC / secs), 0, 'f', 1).arg(maxF, 0, 'f', 1).arg(maxPk, 0, 'f', 1).arg(unit)
                  : QString("no records")};
@@ -648,7 +699,7 @@ void ImpulseController::tick() {
         app_->logEvent("Impulse response", r ? q(r->error) : QString("failed"));
         return;
     }
-    setIr(r->ir, r->sampleRate, r->zeroIndex, "IR " + q(data::nowUtc().substr(11, 8)), q(r->description) + (r->includesSystemLatency ? " (includes system latency)" : ""));
+    setIr(r->ir, r->sampleRate, r->zeroIndex, "IR " + QDateTime::currentDateTime().toString("HH:mm:ss"), q(r->description) + (r->includesSystemLatency ? " (includes system latency)" : ""));
 }
 
 void ImpulseController::setIr(std::vector<double> ir, double fs, std::size_t zero, QString name, QString description) {
@@ -729,6 +780,12 @@ void ImpulseController::reanalyze(const QVariantMap& o) {
         put("Curvature", b.curvaturePercent);
         put("rT30", b.t30.correlation);
         m["lundeby"] = b.lundebyConverged;
+        // ISO 3382 dynamic-range flags (value shown but marked)
+        m["EDT_flag"] = b.edt.valid && !b.edtRangeOk;
+        m["T20_flag"] = b.t20.valid && !b.t20RangeOk;
+        m["T30_flag"] = b.t30.valid && !b.t30RangeOk;
+        m["RT60_flag"] = std::isfinite(b.rt) && !b.rtRangeOk;
+        m["RT60_source"] = q(b.rtSource);
         bandTable_ << m;
     };
     row(analysis_.broadbandZ);
@@ -920,12 +977,15 @@ QString ImpulseController::loadTrace(const QString& id) {
 QString ImpulseController::exportTable(const QUrl& file) {
     std::ofstream o(localPath(file));
     if (!o) return "cannot write file";
-    o << "band,EDT_s,T20_s,T30_s,RT60_s,C35_dB,C50_dB,C80_dB,D50_pct,Ts_ms,INR_dB\n";
+    // *_range_ok: the ISO 3382 dynamic-range rule (evaluation range >= 10 dB above the noise) is met.
+    o << "band,EDT_s,T20_s,T30_s,RT60_s,C35_dB,C50_dB,C80_dB,D50_pct,Ts_ms,INR_dB,EDT_range_ok,T20_range_ok,T30_range_ok,RT60_source,RT60_range_ok\n";
     for (const auto& v : bandTable_) {
         const auto m = v.toMap();
         o << m["band"].toString().toStdString();
         for (const char* k : {"EDT", "T20", "T30", "RT60", "C35", "C50", "C80", "D50", "Ts", "INR"})
             o << "," << (m[k].isValid() ? QString::number(m[k].toDouble(), 'f', 3).toStdString() : "");
+        auto ok = [&](const char* k) { return std::string(m[QString(k) + "_flag"].toBool() ? "no" : "yes"); };
+        o << "," << ok("EDT") << "," << ok("T20") << "," << ok("T30") << "," << m["RT60_source"].toString().toStdString() << "," << ok("RT60");
         o << "\n";
     }
     if (analysis_.sti.valid)

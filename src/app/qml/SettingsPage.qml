@@ -73,7 +73,17 @@ Item {
                     TextField { Layout.fillWidth: true; text: App.sessionName; onEditingFinished: App.setSessionName(text) }
                 }
                 Text { text: App.sessionPath === "" ? "Not saved yet." : "Folder: " + App.sessionPath; color: Theme.muted; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true; font.pixelSize: 11 }
-                Text { text: "A recovery copy is written every minute and restored after a crash."; color: Theme.muted; font.pixelSize: 11 }
+                CheckBox {
+                    text: "Restore the last workspace on start"
+                    checked: App.restoreOnStart
+                    onToggled: App.restoreOnStart = checked
+                    ToolTip.text: "Devices, engines, captured traces and calibrations come back when AETHER starts. Generators always start off."
+                    ToolTip.visible: hovered
+                }
+                Text {
+                    text: "The workspace is copied every minute and on exit (the last five copies are kept in the recovery folder). After a crash you are asked before it is restored."
+                    color: Theme.muted; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
+                }
             }
             Panel {
                 title: "About"

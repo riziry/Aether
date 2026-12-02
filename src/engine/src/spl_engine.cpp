@@ -64,9 +64,44 @@ void SplEngine::process(const ProcessContext& ctx) {
     if (!active()) return;
     const ChannelHistory* h = ctx.history(cfg_.channel);
     if (!h) return;
+    const double now = ctx.timeSeconds();
     const std::int64_t end = h->end();
     if (next_ < 0 || end - next_ > static_cast<std::int64_t>(h->capacity() / 2)) next_ = end;
     const auto intervalSamples = static_cast<std::int64_t>(std::llround(std::max(0.0, cfg_.logIntervalSeconds) * fs));
+    auto makeRecord = [&](SplIntervalRecord::Kind kind, double t) {
+        SplIntervalRecord rec;
+        rec.kind = kind;
+        rec.engineId = id();
+        rec.channel = cfg_.channel;
+        rec.endTimeSeconds = t;
+        rec.calibrated = calibrated_;
+        rec.compensationDb = calibrated_ ? cfg_.compensationDb : 0.0;
+        return rec;
+    };
+    if (next_ < end) {
+        if (inGap_) {
+            // Audio is back after a gap: record it; the next interval starts fresh with the new audio.
+            inGap_ = false;
+            auto rec = makeRecord(SplIntervalRecord::Kind::GapEnd, now);
+            rec.gapSeconds = now - gapStart_;
+            if (handler) handler(rec);
+        }
+        lastSampleTime_ = now;
+    } else if (lastSampleTime_ >= 0.0 && !inGap_ && now - lastSampleTime_ > 1.0) {
+        // No audio for a second (device lost or stalled): close the running interval as partial and mark the
+        // start of the gap, so a log never folds missing time into an interval.
+        inGap_ = true;
+        gapStart_ = lastSampleTime_;
+        if (intervalSamples > 0 && samplesInInterval_ > 0) {
+            auto rec = makeRecord(SplIntervalRecord::Kind::Interval, lastSampleTime_);
+            rec.partial = true;
+            rec.interval = meter_.takeInterval();
+            rec.octaveCenters = meter_.levels().octaveCenters;
+            samplesInInterval_ = 0;
+            if (handler) handler(rec);
+        }
+        if (handler) handler(makeRecord(SplIntervalRecord::Kind::GapStart, lastSampleTime_));
+    }
     while (next_ < end) {
         std::int64_t n = std::min<std::int64_t>(end - next_, static_cast<std::int64_t>(buf_.size()));
         if (intervalSamples > 0) n = std::min(n, intervalSamples - samplesInInterval_);
@@ -78,19 +113,13 @@ void SplEngine::process(const ProcessContext& ctx) {
         next_ += n;
         samplesInInterval_ += n;
         if (intervalSamples > 0 && samplesInInterval_ >= intervalSamples) {
-            SplIntervalRecord rec;
-            rec.engineId = id();
-            rec.channel = cfg_.channel;
-            rec.endTimeSeconds = ctx.timeSeconds();
-            rec.calibrated = calibrated_;
-            rec.compensationDb = calibrated_ ? cfg_.compensationDb : 0.0;
+            auto rec = makeRecord(SplIntervalRecord::Kind::Interval, now);
             rec.interval = meter_.takeInterval();
             rec.octaveCenters = meter_.levels().octaveCenters;
             samplesInInterval_ = 0;
             if (handler) handler(rec);
         }
     }
-    const double now = ctx.timeSeconds();
     if (lastPublish_ < 0.0 || now - lastPublish_ >= 0.05) {
         lastPublish_ = now;
         auto r = std::make_shared<SplReadings>();
@@ -99,6 +128,9 @@ void SplEngine::process(const ProcessContext& ctx) {
         r->calibrationOffsetDb = calibrated_ ? info->calibration.offsetDb : 0.0;
         r->compensationDb = calibrated_ ? cfg_.compensationDb : 0.0;
         r->levels = meter_.levels();
+        r->dataAgeSeconds = lastSampleTime_ < 0.0 ? 0.0 : now - lastSampleTime_;
+        r->stale = lastSampleTime_ < 0.0 || r->dataAgeSeconds > 0.5;
+        r->inputConnected = info ? info->connected : false;
         slot_.publish(std::move(r));
     }
 }
@@ -152,6 +184,18 @@ TransferResult averageTransferResults(const std::vector<std::shared_ptr<const Tr
     out.sampleRate = ref.sampleRate;
     out.freq = ref.freq;
     out.delayMs = ref.delayMs;
+    // An average is only as live as its inputs.
+    out.publishedSeconds = ref.publishedSeconds;
+    out.lastFrameSeconds = ref.lastFrameSeconds;
+    for (const auto& r : in) {
+        if (!r) continue;
+        out.referenceLost = out.referenceLost || r->referenceLost;
+        out.measurementLost = out.measurementLost || r->measurementLost;
+        out.stale = out.stale || r->stale;
+        out.crossClock = out.crossClock || r->crossClock;
+        out.lastFrameSeconds = std::min(out.lastFrameSeconds, r->lastFrameSeconds);
+        out.publishedSeconds = std::max(out.publishedSeconds, r->publishedSeconds);
+    }
     const std::size_t n = ref.freq.size();
     out.magnitudeDb.resize(n);
     out.phaseDeg.resize(n);

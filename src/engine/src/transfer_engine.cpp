@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace aether::engine {
 
@@ -116,14 +117,35 @@ void TransferEngine::process(const ProcessContext& ctx) {
             const auto oldDelay = static_cast<std::int64_t>(std::floor(cfg_.delayMs * fs / 1000.0));
             const auto newDelay = static_cast<std::int64_t>(std::floor(pending_.delayMs * fs / 1000.0));
             rebuildNeeded = structural_ || oldDelay != newDelay;
+            if (pending_.reference != cfg_.reference || pending_.measurement != cfg_.measurement) {
+                driftPoints_.clear();
+                driftValid_ = false;
+                delaySetIndex_ = -1;
+                stableValues_.clear();
+            }
+            if (pendingAnchor_ >= 0) {
+                // A found delay was applied: it is the full delay at its block centre, so drift restarts there.
+                delaySetIndex_ = pendingAnchor_;
+                driftAnchorIndex_ = pendingAnchor_;
+                driftAnchorOffset_ = 0.0;
+                pendingAnchor_ = -1;
+            }
             structural_ = false;
             cfg_ = pending_;
             dirty_ = false;
         }
     }
     if (rebuildNeeded || fs != fs_ || windows_.empty()) rebuild(fs);
-    if (takeReset())
+    const bool driftReset = std::exchange(resetForDrift_, false);
+    if (takeReset() || driftReset) {
         for (auto& w : windows_) w.acc.reset();
+        hasData_ = false;
+    }
+    crossClock_ = !ctx.sameClock(cfg_.reference, cfg_.measurement);
+    if (!crossClock_ && (driftValid_ || !driftPoints_.empty())) {
+        driftPoints_.clear();
+        driftValid_ = false;
+    }
 
     runDelayFinder(ctx);
     if (!active()) return;
@@ -132,8 +154,13 @@ void TransferEngine::process(const ProcessContext& ctx) {
     const ChannelHistory* hm = ctx.history(cfg_.measurement);
     if (!hr || !hm) return;
 
+    const double now = ctx.timeSeconds();
     const double delaySamples = cfg_.delayMs * fs / 1000.0;
     const auto d = static_cast<std::int64_t>(std::floor(delaySamples));
+    const bool gate = cfg_.signalGateDbfs > -299.0;
+    // Mean-square threshold for an RMS level in dBFS (AES17: a full-scale sine is 0 dBFS).
+    const double gateMs = gate ? std::pow(10.0, (cfg_.signalGateDbfs - 3.0103) / 10.0) : 0.0;
+    const bool drift = crossClock_ && cfg_.compensateDrift && driftValid_;
     const std::int64_t em = hm->end();
     bool any = false;
     for (std::size_t wi = 0; wi < windows_.size(); ++wi) {
@@ -143,38 +170,133 @@ void TransferEngine::process(const ProcessContext& ctx) {
             w.nextEnd = alignDown(em, w.hop);
         int frames = 0;
         while (w.nextEnd <= em && frames < 512) {
-            const std::int64_t refEnd = ctx.mapIndex(cfg_.measurement, w.nextEnd, cfg_.reference) - d;
+            // Drift compensation: extra reference delay accumulated since the drift base (integer + fraction).
+            double extra = drift ? driftSamplesAt(w.nextEnd - n / 2) : 0.0;
+            const auto extraInt = static_cast<std::int64_t>(std::floor(extra));
+            extra -= static_cast<double>(extraInt);
+            const std::int64_t refEnd = ctx.mapIndex(cfg_.measurement, w.nextEnd, cfg_.reference) - d - extraInt;
             if (refEnd > hr->end()) break;  // reference (other device) not there yet
             const std::int64_t mStart = w.nextEnd - n;
             w.nextEnd += static_cast<std::int64_t>(w.hop);
             if (!hm->read(mStart, w.fftSize, meas_.data()) || !hr->read(refEnd - n, w.fftSize, ref_.data())) continue;
-            w.acc.addFrame(ref_.data(), meas_.data());
             ++frames;
-            any = true;
-            if (wi == 0) {
-                double sr = 0.0, sm = 0.0;
-                for (std::size_t i = 0; i < w.fftSize; ++i) {
-                    sr += static_cast<double>(ref_[i]) * ref_[i];
-                    sm += static_cast<double>(meas_[i]) * meas_[i];
+            // Levels per quarter frame: a frame is gated if any quarter is below the gate, so frames that
+            // straddle a dropout (signal then silence, or the reverse) never reach the average either.
+            double sr = 0.0, sm = 0.0, rMin = 1e300, mMin = 1e300;
+            const std::size_t q = w.fftSize / 4;
+            for (std::size_t part = 0; part < 4; ++part) {
+                double a = 0.0, b = 0.0;
+                for (std::size_t i = part * q; i < (part + 1) * q; ++i) {
+                    a += static_cast<double>(ref_[i]) * ref_[i];
+                    b += static_cast<double>(meas_[i]) * meas_[i];
                 }
-                const double a = 0.3;
-                refPower_ += a * (sr / static_cast<double>(n) - refPower_);
-                measPower_ += a * (sm / static_cast<double>(n) - measPower_);
+                sr += a;
+                sm += b;
+                rMin = std::min(rMin, a / static_cast<double>(q));
+                mMin = std::min(mMin, b / static_cast<double>(q));
             }
+            sr /= static_cast<double>(n);
+            sm /= static_cast<double>(n);
+            lastFrameSeen_ = now;
+            const bool refOk = !gate || rMin >= gateMs;
+            const bool measOk = !gate || mMin >= gateMs;
+            if (refOk) lastRefOk_ = now;
+            if (measOk) lastMeasOk_ = now;
+            if (wi == 0) {
+                const double a = 0.3;
+                refPower_ += a * (sr - refPower_);
+                measPower_ += a * (sm - measPower_);
+            }
+            if (!refOk || !measOk) continue;  // gated: keep the average as it is
+            w.acc.addFrame(ref_.data(), meas_.data(), extra);
+            any = true;
+            hasData_ = true;
+            lastAccepted_ = now;
         }
     }
-    const double now = ctx.timeSeconds();
-    if (any && (lastPublish_ < 0.0 || now - lastPublish_ >= 1.0 / 25.0)) {
+    // Publish at up to 25 Hz while data flows, and twice a second otherwise so that a lost reference or a
+    // stalled device shows up in the result flags. Before any frame passed the gate (e.g. generator still off)
+    // a curve-less result carries the flags, so the UI can say "waiting for signal" instead of "no data".
+    if ((hasData_ || lastFrameSeen_ >= 0.0) && (lastPublish_ < 0.0 || (any && now - lastPublish_ >= 1.0 / 25.0) || now - lastPublish_ >= 0.5)) {
         lastPublish_ = now;
         publish(ctx);
     }
 }
 
-void TransferEngine::publish(const ProcessContext&) {
+double TransferEngine::driftSamplesAt(std::int64_t measIndex) const {
+    if (!driftValid_) return 0.0;
+    return driftAnchorOffset_ + driftSlope_ * static_cast<double>(measIndex - driftAnchorIndex_);
+}
+
+void TransferEngine::updateDrift() {
+    // Least-squares line through the recent raw delay estimates: slope = clock drift. Needs at least four
+    // estimates over six seconds; one outlier pass (> 0.25 ms from the first fit) for robustness.
+    while (driftPoints_.size() > 60) driftPoints_.pop_front();
+    if (driftPoints_.size() < 4 || fs_ <= 0.0) return;
+    const double span = static_cast<double>(driftPoints_.back().index - driftPoints_.front().index) / fs_;
+    if (span < 6.0) return;
+    auto fit = [&](bool first, double slope0, double icept0, double& slope, double& icept) {
+        const auto x0 = driftPoints_.front().index;
+        double sx = 0, sy = 0, sxx = 0, sxy = 0;
+        int n = 0;
+        for (const auto& p : driftPoints_) {
+            const double x = static_cast<double>(p.index - x0);
+            if (!first && std::abs(p.delaySamples - (icept0 + slope0 * x)) > 0.25e-3 * fs_) continue;
+            sx += x;
+            sy += p.delaySamples;
+            sxx += x * x;
+            sxy += x * p.delaySamples;
+            ++n;
+        }
+        const double nn = static_cast<double>(n);
+        const double den = nn * sxx - sx * sx;
+        if (n < 4 || den <= 0.0) return false;
+        slope = (nn * sxy - sx * sy) / den;
+        icept = (sy - slope * sx) / nn;
+        return true;
+    };
+    double s1 = 0, i1 = 0, s2 = 0, i2 = 0;
+    if (!fit(true, 0, 0, s1, i1) || !fit(false, s1, i1, s2, i2)) return;
+    const std::int64_t at = driftPoints_.back().index;
+    if (driftValid_) {
+        // Keep the accumulated offset continuous while the slope estimate improves.
+        driftAnchorOffset_ = driftSamplesAt(at);
+        driftAnchorIndex_ = at;
+    } else {
+        // Drift counts from where the current delay setting was measured (or from now if it never was).
+        driftAnchorIndex_ = delaySetIndex_ >= 0 ? delaySetIndex_ : at;
+        driftAnchorOffset_ = 0.0;
+        resetForDrift_ = true;  // frames averaged so far were smeared by the uncompensated drift
+    }
+    driftSlope_ = s2;
+    driftValid_ = true;
+}
+
+void TransferEngine::publish(const ProcessContext& ctx) {
     auto r = std::make_shared<TransferResult>();
+    const double now = ctx.timeSeconds();
     r->sampleRate = fs_;
     r->delayMs = cfg_.delayMs;
+    auto setFlags = [&] {
+        r->referenceDbfs = dsp::meanSquareToDbfs(refPower_);
+        r->measurementDbfs = dsp::meanSquareToDbfs(measPower_);
+        r->publishedSeconds = now;
+        r->lastFrameSeconds = lastAccepted_;
+        r->stale = lastFrameSeen_ < 0.0 || now - lastFrameSeen_ > 1.0;
+        r->referenceLost = !r->stale && lastFrameSeen_ - lastRefOk_ > 0.3;
+        r->measurementLost = !r->stale && lastFrameSeen_ - lastMeasOk_ > 0.3;
+        r->crossClock = crossClock_;
+    };
+    if (!hasData_) {  // nothing has passed the signal gate yet: flags only, no curves
+        setFlags();
+        slot_.publish(std::move(r));
+        return;
+    }
     dsp::TransferSpectra& s = r->spectra;
+    std::size_t points = 0;
+    for (const auto& w : windows_) points += w.kHi > w.kLo ? w.kHi - w.kLo : 0;
+    for (auto* v : {&s.freq, &s.cellLo, &s.cellHi, &s.gxx, &s.gyy}) v->reserve(points);
+    s.gxy.reserve(points);
     for (const auto& w : windows_) {
         const std::size_t lo = std::max<std::size_t>(w.kLo, static_cast<std::size_t>(std::ceil(cfg_.minFrequency * static_cast<double>(w.fftSize) / fs_)));
         w.acc.appendSpectra(std::max<std::size_t>(lo, 1), w.kHi, fs_, s);
@@ -190,44 +312,84 @@ void TransferEngine::publish(const ProcessContext&) {
     r->groupDelayMs.assign(c.groupDelayMs.begin(), c.groupDelayMs.end());
     r->h.reserve(c.h.size());
     for (const auto& v : c.h) r->h.emplace_back(static_cast<float>(v.real()), static_cast<float>(v.imag()));
-    // Live impulse response from the longest window
-    const Window& lw = *std::max_element(windows_.begin(), windows_.end(), [](const Window& a, const Window& b) { return a.fftSize < b.fftSize; });
-    dsp::TransferSpectra full;
-    lw.acc.appendSpectra(0, lw.fftSize / 2 + 1, fs_, full);
-    const auto ir = dsp::impulseFromSpectra(full.gxy, full.gxx, lw.fftSize, fs_, frac, cfg_.invertPolarity);
-    r->ir.assign(ir.begin(), ir.end());
-    r->irTimeMs.resize(ir.size());
-    const double half = static_cast<double>(lw.fftSize / 2);
-    for (std::size_t i = 0; i < ir.size(); ++i) r->irTimeMs[i] = static_cast<float>((static_cast<double>(i) - half) * 1000.0 / fs_);
-    r->referenceDbfs = dsp::meanSquareToDbfs(refPower_);
-    r->measurementDbfs = dsp::meanSquareToDbfs(measPower_);
+    // Live impulse response from the longest window: a 32K inverse FFT, so refreshed at most 5 times a second.
+    if (irCache_.empty() || lastIr_ < 0.0 || now - lastIr_ >= 0.2) {
+        lastIr_ = now;
+        const Window& lw = *std::max_element(windows_.begin(), windows_.end(), [](const Window& a, const Window& b) { return a.fftSize < b.fftSize; });
+        const std::size_t nb = lw.fftSize / 2 + 1;
+        dsp::TransferSpectra full;
+        for (auto* v : {&full.freq, &full.cellLo, &full.cellHi, &full.gxx, &full.gyy}) v->reserve(nb);
+        full.gxy.reserve(nb);
+        lw.acc.appendSpectra(0, nb, fs_, full);
+        const auto ir = dsp::impulseFromSpectra(full.gxy, full.gxx, lw.fftSize, fs_, frac, cfg_.invertPolarity);
+        irCache_.assign(ir.begin(), ir.end());
+        irTimeCache_.resize(ir.size());
+        const double half = static_cast<double>(lw.fftSize / 2);
+        for (std::size_t i = 0; i < ir.size(); ++i) irTimeCache_[i] = static_cast<float>((static_cast<double>(i) - half) * 1000.0 / fs_);
+    }
+    r->ir = irCache_;
+    r->irTimeMs = irTimeCache_;
+    // Signal integrity: a channel counts as lost after 0.3 s below the gate while audio keeps arriving.
+    setFlags();
+    r->driftValid = crossClock_ && driftValid_;
+    r->driftCompensated = r->driftValid && cfg_.compensateDrift;
+    // The measurement clock running fast makes the delay grow: ppm = slope * 1e6.
+    r->driftPpm = r->driftValid ? driftSlope_ * 1e6 : 0.0;
+    if (r->driftCompensated) {
+        const auto* hm = ctx.history(cfg_.measurement);
+        if (hm) r->driftOffsetMs = driftSamplesAt(hm->end()) * 1000.0 / fs_;
+    }
     slot_.publish(std::move(r));
 }
 
 void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
+    const double now = ctx.timeSeconds();
     // Collect a finished asynchronous estimate.
     if (delayFuture_.valid() && delayFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const dsp::DelayEstimate est = delayFuture_.get();
+        const bool confident = est.valid && est.confidence >= 0.5;
+        // Cross-clock: every confident estimate is a point on the drift line. A jump of more than 1 ms off the
+        // line (a device reconnected and was re-anchored, or the path changed) restarts the estimate.
+        if (crossClock_ && confident) {
+            if (driftValid_ && !driftPoints_.empty()) {
+                const auto& last = driftPoints_.back();
+                const double expected = last.delaySamples + driftSlope_ * static_cast<double>(pendingCentre_ - last.index);
+                if (std::abs(est.delaySamples - expected) > 1e-3 * fs_) {
+                    driftPoints_.clear();
+                    driftValid_ = false;
+                }
+            }
+            driftPoints_.push_back({pendingCentre_, est.delaySamples});
+            updateDrift();
+        }
+        // Compare with what is applied: the delay setting plus the drift accumulated at the block centre.
+        const double appliedSamples = cfg_.delayMs * fs_ / 1000.0 + (crossClock_ && cfg_.compensateDrift ? driftSamplesAt(pendingCentre_) : 0.0);
+        const double residual = est.delaySamples - appliedSamples;
         bool apply = false;
         bool stillTracking = false;
         {
             std::lock_guard lock(delayMutex_);
             delay_.searching = false;
             delay_.last = est;
-            delay_.history.push_back({ctx.timeSeconds(), est});
+            delay_.history.push_back({now, est});
             if (delay_.history.size() > 200) delay_.history.erase(delay_.history.begin());
-            apply = est.valid && est.confidence >= 0.5 && cfg_.applyFoundDelay;
-            // Stable when the last `stableCount` confident estimates agree within the tolerance.
-            int agree = 0;
-            double lo = 1e300, hi = -1e300;
-            for (auto it = delay_.history.rbegin(); it != delay_.history.rend() && agree < cfg_.stableCount; ++it) {
-                if (!it->estimate.valid || it->estimate.confidence < 0.5) break;
-                lo = std::min(lo, it->estimate.delaySeconds);
-                hi = std::max(hi, it->estimate.delaySeconds);
-                ++agree;
+            if (pendingApply_) {
+                // Stable when the last `stableCount` confident estimates agree within the tolerance (after drift
+                // compensation: their residuals agree).
+                if (confident) {
+                    stableValues_.push_back(crossClock_ && driftValid_ && cfg_.compensateDrift ? residual : est.delaySamples);
+                    while (static_cast<int>(stableValues_.size()) > std::max(1, cfg_.stableCount)) stableValues_.pop_front();
+                } else {
+                    stableValues_.clear();
+                }
+                const auto [lo, hi] = stableValues_.empty() ? std::pair{0.0, 0.0}
+                                                             : std::pair{*std::min_element(stableValues_.begin(), stableValues_.end()),
+                                                                         *std::max_element(stableValues_.begin(), stableValues_.end())};
+                delay_.stable = static_cast<int>(stableValues_.size()) >= cfg_.stableCount && (hi - lo) * 1000.0 / fs_ <= cfg_.stableToleranceMs;
+                if (delay_.stable && delay_.tracking && cfg_.stopTrackingWhenStable) delay_.tracking = false;
+                // A manual request always applies; tracking applies when the residual is meaningful.
+                apply = confident && cfg_.applyFoundDelay && (pendingManual_ || std::abs(residual) * 1000.0 / fs_ > cfg_.stableToleranceMs / 2.0);
             }
-            delay_.stable = agree >= cfg_.stableCount && (hi - lo) * 1000.0 <= cfg_.stableToleranceMs;
-            if (delay_.stable && delay_.tracking && cfg_.stopTrackingWhenStable) delay_.tracking = false;
             stillTracking = delay_.tracking;
         }
         std::lock_guard lock(cfgMutex_);
@@ -235,8 +397,9 @@ void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
             pending_.trackDelay = stillTracking;
             dirty_ = true;
         }
-        if (apply && std::abs(pending_.delayMs - est.delaySeconds * 1000.0) > 1e-6) {
+        if (apply) {
             pending_.delayMs = est.delaySeconds * 1000.0;
+            pendingAnchor_ = pendingCentre_;
             dirty_ = true;
         }
     }
@@ -245,10 +408,10 @@ void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
         std::lock_guard lock(delayMutex_);
         tracking = delay_.tracking;
     }
-    const double now = ctx.timeSeconds();
     const bool requested = findRequested_.exchange(false);
-    const bool due = requested || (tracking && (lastTrack_ < 0.0 || now - lastTrack_ >= cfg_.trackIntervalSeconds));
-    if (!due || delayFuture_.valid()) {
+    const bool trackDue = tracking && (lastTrack_ < 0.0 || now - lastTrack_ >= cfg_.trackIntervalSeconds);
+    const bool probeDue = crossClock_ && cfg_.compensateDrift && (lastProbe_ < 0.0 || now - lastProbe_ >= cfg_.driftProbeSeconds);
+    if (!(requested || trackDue || probeDue) || delayFuture_.valid()) {
         if (requested) findRequested_.store(true);  // keep a manual request until it can run
         return;
     }
@@ -263,10 +426,10 @@ void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
     const std::int64_t rEnd = std::min(ctx.mapIndex(cfg_.measurement, mEnd, cfg_.reference), hr->end());
     const std::int64_t mapped = ctx.mapIndex(cfg_.reference, rEnd, cfg_.measurement);  // measurement index aligned with rEnd
     // Use as much aligned history as available (power of two), up to 3x the search range; wait for at least
-    // 2^15 samples (~0.7 s at 48 kHz).
+    // 2^15 samples (~0.7 s at 48 kHz). Across clocks the block is kept short (the delay moves during it).
     const std::int64_t avail = std::min(mapped - hm->begin(), rEnd - hr->begin());
-    std::size_t len = std::min<std::size_t>(dsp::nextPowerOfTwo(static_cast<std::size_t>(std::max(65536.0, 3.0 * search * fs_))),
-                                            hm->capacity() / 2);
+    const double span = crossClock_ ? std::max(65536.0, 1.25 * search * fs_) : std::max(65536.0, 3.0 * search * fs_);
+    std::size_t len = std::min<std::size_t>(dsp::nextPowerOfTwo(static_cast<std::size_t>(span)), hm->capacity() / 2);
     while (len > 32768 && static_cast<std::int64_t>(len) > avail) len /= 2;
     std::vector<float> r(len), m(len);
     if (static_cast<std::int64_t>(len) > avail || !hm->read(mapped - static_cast<std::int64_t>(len), len, m.data()) ||
@@ -274,10 +437,14 @@ void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
         if (requested) findRequested_.store(true);  // not enough history yet: retry on the next cycle
         return;
     }
-    lastTrack_ = now;
+    if (requested || trackDue) lastTrack_ = now;
+    if (probeDue || crossClock_) lastProbe_ = now;
+    pendingCentre_ = mapped - static_cast<std::int64_t>(len / 2);
+    pendingApply_ = requested || trackDue;
+    pendingManual_ = requested;
     {
         std::lock_guard lock(delayMutex_);
-        delay_.searching = true;
+        delay_.searching = requested || trackDue;
     }
     dsp::DelayFinderConfig dc{cfg_.delayFinderLowHz, cfg_.delayFinderHighHz, search};
     const double fs = fs_;

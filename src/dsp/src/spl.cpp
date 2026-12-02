@@ -50,6 +50,9 @@ void SplMeter::reset() {
     secA_ = secC_ = secZ_ = 0.0;
     std::fill(secOct_.begin(), secOct_.end(), 0.0);
     pkA_ = pkC_ = pkZ_ = prevPkA_ = prevPkC_ = prevPkZ_ = 0.0;
+    tpA_.reset();
+    tpC_.reset();
+    tpZ_.reset();
     std::fill(ring_.begin(), ring_.end(), 0.0);
     std::fill(winSum_.begin(), winSum_.end(), 0.0);
     ringHead_ = ringFilled_ = 0;
@@ -122,9 +125,11 @@ void SplMeter::sample(double z) {
         const double v = oct_[b].process(z);
         secOct_[b] += v * v;
     }
-    pkA_ = std::max(pkA_, std::abs(a));
-    pkC_ = std::max(pkC_, std::abs(c));
-    pkZ_ = std::max(pkZ_, std::abs(z));
+    // Peak sound level is the greatest instantaneous value of the continuous signal: detect inter-sample
+    // peaks (4x oversampling), otherwise HF peaks read up to 3 dB low at 12 kHz (48 kHz sampling).
+    pkA_ = std::max(pkA_, tpA_.process(a));
+    pkC_ = std::max(pkC_, tpC_.process(c));
+    pkZ_ = std::max(pkZ_, tpZ_.process(z));
 
     lafMax_ = std::max(lafMax_, af_);
     lasMax_ = std::max(lasMax_, as_);

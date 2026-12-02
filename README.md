@@ -66,11 +66,37 @@ To make `build/<preset>/bin` runnable outside the build environment, run `script
    *Traces, Targets & Library* page.
 4. **Signal Generator**: always starts switched off at -30 dBFS. Choose the output device and channels first;
    *Enable output* fades in. **EMERGENCY STOP** (toolbar, `Ctrl+Shift+M`, `Pause`, `F12`, or remotely) mutes all
-   outputs within about 2 ms.
+   outputs within about 2 ms. If the output device is lost (unplugged, driver reset) its generators are muted and
+   stay off when the device comes back; enable them again deliberately.
 5. **Remote & API**: start the server to watch SPL meters from a phone on the LAN or to query the REST API.
 
-Sessions are folders (`*.aether`) containing `session.json` and impulse responses as WAV files. A recovery copy is
-written every minute to `%LOCALAPPDATA%\AETHER\recovery`.
+**Trust indicators.** A trace or meter that is not live says so in red:
+- *NO DATA*: the input device is lost or no audio is arriving.
+- *REFERENCE LOST* or *MEASUREMENT LOST*: a transfer-function input is below the signal gate, −90 dBFS by default.
+  Averaging pauses, so the trace keeps the last valid data.
+
+Frozen traces are drawn faint and dashed. SPL logs record input outages as events, and reports state the coverage.
+When reference and measurement come from different devices, the TF page shows the clock drift. AETHER measures that
+drift and compensates it frame by frame.
+
+**Keys** (F1 shows them):
+
+| Key | Action |
+|---|---|
+| `Space` | Capture |
+| `Shift+Space` | Capture all |
+| `R` | Reset averages |
+| `F` | Find delay |
+| `T` | Delay tracking on/off |
+| `Alt+1` … `Alt+0` | Switch page |
+| `Ctrl+S` | Save |
+
+Sessions are folders (`*.aether`) containing `session.json` and impulse responses as WAV files.
+- **Workspace copy:** the workspace is copied every minute and on exit to `%LOCALAPPDATA%\AETHER\recovery`; the last
+  five copies are kept in `previous\`.
+- **Restore on start:** a normal start restores the last workspace: devices, engines, captured traces and
+  calibrations, with generators always off. Turn this off in Settings, or start with `--no-restore`.
+- **After a crash:** AETHER asks before restoring.
 
 ### Command line
 
@@ -91,5 +117,14 @@ aether-cli log-verify %LOCALAPPDATA%\AETHER\library.db
 
 `Aether.exe --test-cable` adds a virtual device, *AETHER test cable*: whatever is played to its output channel 1
 returns on input 1 directly and on input 2 through a known test network (band-pass, 1.5 ms delay, -10 dB
-reflection at +5 ms). `--demo-script` opens it and starts one engine of each kind; `--shot page:file.png[,...]`
-renders pages offscreen to PNG files. Nothing is played through real hardware in these modes.
+reflection at +5 ms).
+- `--demo-script` opens it and starts one engine of each kind.
+- `--demo-fault unplug@N` or `--demo-fault refcut@N` removes the cable, or silences its reference channel, after N
+  seconds.
+- `--shot page:file.png[,...]` renders pages offscreen to PNG files.
+
+Nothing is played through real hardware in these modes, and they keep their own workspace copy
+(`recovery-test`), separate from yours.
+
+`tools/field_audit.cpp` (`aether-audit [scenario]`) runs the simulated field-audit scenarios with known answers. See
+[docs/FIELD_AUDIT.md](docs/FIELD_AUDIT.md).

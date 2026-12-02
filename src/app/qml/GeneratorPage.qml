@@ -172,17 +172,28 @@ Item {
                 Layout.fillWidth: true
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 70
+                    Layout.preferredHeight: 86
                     radius: 6
                     color: page.st.enabled ? "#3d2a00" : "#16191d"
                     border.color: page.st.enabled ? Theme.warn : Theme.border
                     ColumnLayout {
                         anchors.centerIn: parent
-                        Text { Layout.alignment: Qt.AlignHCenter; text: page.st.enabled ? "OUTPUT ACTIVE" : (page.st.emergency ? "MUTED BY EMERGENCY STOP" : "OUTPUT OFF"); color: page.st.enabled ? Theme.warn : Theme.muted; font.pixelSize: 20; font.bold: true }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            readonly property bool deviceLost: !page.st.enabled && (page.st.error || "").startsWith("muted:")
+                            text: page.st.enabled ? "OUTPUT ACTIVE" : page.st.emergency ? "MUTED BY EMERGENCY STOP" : deviceLost ? "MUTED: OUTPUT DEVICE WAS LOST" : "OUTPUT OFF"
+                            color: page.st.enabled ? Theme.warn : deviceLost ? Theme.alarm : Theme.muted; font.pixelSize: 20; font.bold: true
+                        }
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: page.st.deviceOpen ? "→ " + page.st.deviceName + " · outputs " + (page.st.channels || []).map(c => c + 1).join(", ") : "no output device"
                             color: Theme.text; font.pixelSize: 12
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            visible: !page.st.enabled && (page.st.error || "").startsWith("muted:")
+                            text: "It stays off when the device comes back. Check the system, then enable it again (it fades in)."
+                            color: Theme.muted; font.pixelSize: 11
                         }
                     }
                 }

@@ -25,7 +25,8 @@ Item {
         border.width: 2
         border.color: m.state === "alarm" ? Theme.alarm : m.state === "warning" ? Theme.warn : Theme.border
         implicitWidth: 300
-        implicitHeight: compact ? 150 : 250
+        // grows with the no-input banner and the calibration line
+        implicitHeight: (compact ? 150 : 264) + (m.stale === true ? 34 : 0) + (!compact && m.calMethod !== undefined ? 16 : 0)
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 10
@@ -38,8 +39,31 @@ Item {
             }
             Text { text: tile.m.metric + " · " + tile.m.leqWindow + " s window"; color: Theme.muted; font.pixelSize: 10 }
             RowLayout {
-                Text { text: Theme.db(tile.m.metricValue); color: tile.m.state === "alarm" ? Theme.alarm : tile.m.state === "warning" ? Theme.warn : Theme.text; font.pixelSize: tile.compact ? 40 : 52; font.family: Theme.mono; font.bold: true }
+                Text {
+                    text: Theme.db(tile.m.metricValue)
+                    // Frozen values are grey: they are the last values before the input stopped, not live.
+                    color: tile.m.stale ? Theme.muted : tile.m.state === "alarm" ? Theme.alarm : tile.m.state === "warning" ? Theme.warn : Theme.text
+                    font.pixelSize: tile.compact ? 40 : 52; font.family: Theme.mono; font.bold: true; font.strikeout: tile.m.stale === true
+                }
                 Text { text: tile.m.unit || ""; color: Theme.muted; font.pixelSize: 12; Layout.alignment: Qt.AlignBottom; bottomPadding: 10 }
+            }
+            Rectangle {
+                visible: tile.m.stale === true
+                Layout.fillWidth: true
+                implicitHeight: staleText.implicitHeight + 8
+                radius: 3; color: "#4a1414"; border.color: Theme.alarm
+                Text {
+                    id: staleText
+                    anchors.centerIn: parent; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                    text: (tile.m.inputConnected === false ? "NO INPUT — device disconnected" : "NO DATA — no audio arriving")
+                          + (tile.m.dataAge !== undefined ? " · last values " + Theme.num(tile.m.dataAge, 0) + " s old" : "")
+                    color: "#ffd9d9"; font.pixelSize: 12; font.bold: true
+                }
+            }
+            Text {
+                visible: !tile.compact && tile.m.calMethod !== undefined
+                text: "cal: " + (tile.m.calMethod || "") + (tile.m.calMethod === "calibrator" ? " " + Theme.num(tile.m.calReference || 94, 1) + " dB" : "") + " · " + (tile.m.calDate || "")
+                color: Theme.muted; font.pixelSize: 10
             }
             GridLayout {
                 columns: 4

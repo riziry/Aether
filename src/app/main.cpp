@@ -14,6 +14,8 @@
 #include <QSurfaceFormat>
 #include <QTimer>
 
+#include <atomic>
+
 using namespace aether;
 
 namespace {
@@ -45,9 +47,16 @@ void applyDarkPalette(QGuiApplication& app) {
 // A clearly labelled virtual device for exercising the UI and engines without hardware or sound:
 // whatever is played to "AETHER test cable" output channel 1 comes back on input channel 1 directly and on
 // input channel 2 through a known test network (band-pass, 1.5 ms delay, one -10 dB reflection).
-void addTestCable(app::AppController& c) {
+struct TestCable {
+    audio::FileBackend* backend = nullptr;
+    std::shared_ptr<std::atomic<bool>> referenceCut = std::make_shared<std::atomic<bool>>(false);
+};
+
+TestCable addTestCable(app::AppController& c) {
+    TestCable tc;
     auto* fb = dynamic_cast<audio::FileBackend*>(c.engine().audioSystem().backend("File"));
-    if (!fb) return;
+    if (!fb) return tc;
+    tc.backend = fb;
     struct State {
         dsp::BiquadCascade hp = dsp::butterworthHighpass(2, 60.0, 48000.0);
         dsp::BiquadCascade lp = dsp::butterworthLowpass(2, 14000.0, 48000.0);
@@ -55,7 +64,8 @@ void addTestCable(app::AppController& c) {
         std::size_t pos = 0;
     };
     auto st = std::make_shared<State>();
-    fb->createLoopback("AETHER test cable", 2, 48000.0, [st](float* buf, std::size_t frames, int ch) {
+    auto cut = tc.referenceCut;
+    fb->createLoopback("AETHER test cable", 2, 48000.0, [st, cut](float* buf, std::size_t frames, int ch) {
         for (std::size_t i = 0; i < frames; ++i) {
             const float x = buf[i * static_cast<std::size_t>(ch)];
             const double y = st->lp.process(st->hp.process(x));
@@ -64,9 +74,11 @@ void addTestCable(app::AppController& c) {
             const float refl = st->line[(st->pos + 1024 - 72 - 240) % 1024];     // +5 ms
             st->pos = (st->pos + 1) % 1024;
             buf[i * static_cast<std::size_t>(ch) + 1] = 0.7f * direct + 0.22f * refl;
+            if (cut->load()) buf[i * static_cast<std::size_t>(ch)] = 0.0f;  // fault injection: reference cable pulled
         }
     });
     c.logEvent("Test", "virtual 'AETHER test cable' device added (command line --test-cable)");
+    return tc;
 }
 
 }  // namespace
@@ -91,12 +103,35 @@ int main(int argc, char** argv) {
     QCommandLineOption shotOpt("shot", "Render a page to a PNG and exit (automation/testing).", "page:file");
     QCommandLineOption testCableOpt("test-cable", "Add the virtual 'AETHER test cable' device (testing aid).");
     QCommandLineOption scriptOpt("demo-script", "With --test-cable: open the cable and start engines (testing aid).");
-    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt});
+    QCommandLineOption noRestoreOpt("no-restore", "Start with an empty workspace instead of restoring the last one.");
+    QCommandLineOption faultOpt("demo-fault",
+                                "With --test-cable: inject a fault after N seconds (testing aid): 'unplug@N' removes the cable "
+                                "(device lost), 'refcut@N' silences its reference channel.",
+                                "kind@seconds");
+    QCommandLineOption restoreOpt("restore", "Restore the last workspace even in test mode (testing aid; test runs keep their own copy).");
+    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt});
     parser.process(app);
 
-    app::AppController controller;
-    if (parser.isSet(testCableOpt)) addTestCable(controller);
-    if (parser.isSet(sessionOpt)) controller.openSession(QUrl::fromLocalFile(parser.value(sessionOpt)));
+    // Test aids (virtual cable, screenshots) never touch the user's real workspace copy.
+    const bool testMode = parser.isSet(testCableOpt) || parser.isSet(shotOpt);
+    app::AppController controller(nullptr, testMode);
+    TestCable cable;
+    if (parser.isSet(testCableOpt)) cable = addTestCable(controller);
+    if (parser.isSet(faultOpt) && cable.backend) {
+        const QStringList f = parser.value(faultOpt).split('@');
+        const int ms = static_cast<int>((f.size() > 1 ? f[1].toDouble() : 5.0) * 1000.0);
+        const QString kind = f.value(0);
+        QTimer::singleShot(ms, &controller, [cable, kind, &controller] {
+            if (kind == "unplug") cable.backend->setLoopbackPlugged("AETHER test cable", false);
+            if (kind == "refcut") cable.referenceCut->store(true);
+            controller.logEvent("Test", "injected fault: " + kind);
+        });
+    }
+    if (parser.isSet(sessionOpt))
+        controller.openSession(QUrl::fromLocalFile(parser.value(sessionOpt)));
+    else if (parser.isSet(restoreOpt) ||
+             (!testMode && !parser.isSet(noRestoreOpt) && !controller.recoveryAvailable() && controller.restoreOnStart()))
+        controller.restoreLastWorkspace();  // after a crash the recovery dialog asks instead
 
     QQmlApplicationEngine engine;
     qmlRegisterSingletonInstance("AetherBackend", 1, 0, "App", &controller);

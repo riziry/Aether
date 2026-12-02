@@ -1,0 +1,16 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S18 Soak: 10 min, 4 RTA (32K, 75 %) + 4 TF (MTW, FIFO 8, tracking on) + 2 SPL (1 s log intervals) through the virtual cable
+   t=    60 s load  39.6 % mem  188.2 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 120
+   t=   120 s load  37.8 % mem  193.6 MB, input overflows 0, output xruns 0, TF median -6.023 dB, delay 1.000 ms, SPL records 240
+   t=   180 s load  38.0 % mem  200.2 MB, input overflows 0, output xruns 0, TF median -6.023 dB, delay 1.000 ms, SPL records 360
+   t=   240 s load  37.6 % mem  207.8 MB, input overflows 0, output xruns 0, TF median -6.019 dB, delay 1.000 ms, SPL records 480
+   t=   300 s load  42.9 % mem  211.7 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 600
+   t=   360 s load  37.3 % mem  213.2 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 720
+   t=   420 s load  41.4 % mem  214.3 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 840
+   t=   480 s load  42.8 % mem  214.0 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 960
+   t=   540 s load  40.7 % mem  212.9 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1080
+   t=   601 s load  43.1 % mem  213.7 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1200
+   mean load 43.2 %, max 87.0 %, memory 183.1 -> 213.7 MB
+
+done

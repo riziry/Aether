@@ -34,6 +34,13 @@ public:
     void registerMemorySource(const std::string& name, std::shared_ptr<const AudioData> data);
     // Creates (or replaces) a virtual cable. `process` runs on the output thread for every block.
     void createLoopback(const std::string& name, int channels, double sampleRate, Process process = {});
+    // Fault injection for tests: an unplugged cable behaves like a removed USB device. Running streams end with
+    // StreamState::DeviceLost, the device disappears from enumeration and new streams cannot be created until it is
+    // plugged in again.
+    void setLoopbackPlugged(const std::string& name, bool plugged);
+    // Fault injection for tests: the cable's real-time clock runs `ppm` parts per million fast (negative = slow)
+    // while still reporting its nominal sample rate, like two unsynchronised interfaces. Set before opening streams.
+    void setLoopbackClockPpm(const std::string& name, double ppm);
 
     struct Cable;
 

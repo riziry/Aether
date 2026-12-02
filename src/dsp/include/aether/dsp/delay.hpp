@@ -14,14 +14,18 @@ struct DelayFinderConfig {
     double maxDelaySeconds = 1.0;  // search range (+/-)
 };
 
+// Estimates below this confidence are reported but not valid (essentially noise).
+inline constexpr double kMinDelayConfidence = 0.25;
+
 struct DelayEstimate {
-    bool valid = false;
+    bool valid = false;           // confidence >= kMinDelayConfidence and the peak is inside the search range
     double delaySamples = 0.0;  // > 0: the measurement lags the reference
     double delaySeconds = 0.0;
     double confidence = 0.0;      // 0..1 heuristic, see docs/DSP.md
     double peakToNoiseDb = 0.0;   // main peak relative to the RMS of the estimate outside the peak region
     double secondaryRatioDb = 0.0;  // main peak relative to the strongest competing peak
     bool inverted = false;        // the main peak is negative (polarity inversion)
+    bool atSearchLimit = false;   // the peak lies on the edge of the search range (true delay probably longer)
 };
 
 // Delay estimation by the impulse-response method: h = IFFT(W(f) * Gxy / Gxx) computed with zero padding

@@ -15,6 +15,7 @@ add_library(aether_dsp STATIC
     src/spl.cpp
     src/sti.cpp
     src/transfer.cpp
+    src/truepeak.cpp
     src/weighting.cpp
     src/window.cpp
 )

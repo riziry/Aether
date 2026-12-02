@@ -93,7 +93,9 @@ cell-overlap weights via prefix sums (O(N)). It is applied to `Gxx`, `Gyy` and `
 consistent and smoothing does not bias the phase of a delayed response.
 
 **Group delay** is `−dφ/dω` from `arg(H[i+1]·conj(H[i−1]))` on the actual frequency grid (insensitive to phase
-wrapping). Per-bin values are noisy; read group delay from smoothed data.
+wrapping). Per-bin values are noisy: the derivative spans only two bins. Read group delay from smoothed data, after
+compensating the delay. Without compensation, a 2 ms path at 20 dB SNR gives about 1 ms of scatter between 1 and
+2 kHz with FFT 16K, FIFO 8; the estimator itself is exact on analytic data.
 
 **Multi-time-window (MTW)**: FFT sizes from ≈0.68 s (32768 at 48 kHz, scaled with fs) halving down to 128 samples.
 Window k is used from the previous crossover up to `f = 30·fs/N_{k+1}`, so the relative bin spacing is ≤ 1/30
@@ -102,7 +104,39 @@ is given in frames of the longest window). Frames are aligned to multiples of ea
 sample index, so engines with identical settings process identical frames (synchronised engines).
 
 **Live impulse response**: `h = IFFT(Gxy / (Gxx + ε))` from the longest window, `ε = 1e-9·mean(Gxx)` to regularise
-bins without reference energy; t = 0 at index N/2.
+bins without reference energy; t = 0 at index N/2. It is recomputed at most 5 times a second (a 32K inverse FFT
+per publish was 80 % of a TF engine's cost).
+
+**Signal gate**: every frame is split into quarters, and the RMS of each quarter is compared with the gate (default
+−90 dBFS, per engine). If any quarter of the reference or the measurement is below it, the frame is not averaged.
+- **Why quarters:** a pulled cable, a muted source or a dropout would otherwise corrupt every averaging mode. Frames
+  that straddle the dropout edge are caught too.
+- **Flags:** after 0.3 s of gated frames while audio keeps arriving, the result is flagged *reference lost* or
+  *measurement lost*, and the averages stay at the last valid data.
+- **Stale:** a result is *stale* when no audio has arrived for 1 s.
+- **Limitation:** a disconnected input whose noise floor is above the gate is not detected. Raise the gate for such
+  interfaces.
+
+**Clock drift (reference and measurement on different devices)**:
+- **Mapping:** channels of different devices are mapped through system-clock anchors at the nominal rate.
+- **Why it matters:** an unsynchronised second clock makes the true delay change linearly with time, so vector
+  averaging smears and the high frequencies collapse (20 ppm: −2.3 dB and coherence 0.57 at 5–10 kHz within seconds,
+  worse with time).
+- **Estimating the drift:** in cross-clock mode the engine runs the delay finder every 2 s on 1.4 s blocks. It then
+  fits a line through the confident estimates of the last ≤ 60 (two passes, residual outliers > 0.25 ms removed):
+  slope = drift. At least 4 estimates over 6 s are required.
+- **Compensating it:** each frame's reference read position gets the accumulated drift. The integer part goes on the
+  read index; the fractional part is a per-frame rotation of the cross-spectrum,
+  `Gxy·e^(+j2πkd/N)` (`TransferAccumulator::addFrame(..., refDelaySamples)`).
+- **Anchoring:** the drift offset is anchored where the applied delay was measured. Slope updates keep the offset
+  continuous.
+- **On the first estimate** the averages restart, because frames averaged before it were smeared.
+- **After a jump:** an estimate more than 1 ms off the drift line (for example a device reconnected and its timeline
+  was re-anchored) restarts the estimation; the delay then has to be found again.
+- **Tracking:** in this mode, delay tracking compares new estimates with the predicted delay (setting + drift)
+  instead of the raw values.
+- **Verified** (simulated through the engine with a second virtual clock and sinc resampling) at 0, +20 and
+  −50 ppm: estimates within 0.3 ppm after 15 s, and 5–10 kHz within 0.01 dB with coherence 1.000.
 
 ## Delay finder
 
@@ -116,6 +150,16 @@ estimate outside ±max(2 ms, 1/fLow) of the peak, and SR is the peak relative to
 (both dB). Strong early reflections (SR < 6 dB) are reported as ambiguous. *Tracking* repeats the estimate; it is
 *stable* when the last N confident (≥ 0.5) estimates agree within a tolerance, and can stop automatically.
 
+An estimate is **valid** only with confidence ≥ 0.25 and a peak inside the search range. A peak on the edge of the
+range (`atSearchLimit`) usually means the true delay is longer than the range. Band and range are set per engine;
+the TF page has presets:
+- Full range: 100 Hz–10 kHz, ±1 s.
+- Subwoofer: 20–150 Hz.
+- Long throw: 500 Hz–4 kHz, ±2 s.
+
+For a band-limited subwoofer the found delay is the impulse peak, which includes the crossover's group delay
+(LR4 at 90 Hz: about 5 ms). Align crossovers by phase, not by peak.
+
 ## Impulse-response analysis (ISO 3382-1/-2 as reference)
 
 - **Onset**: first sample at −20 dB re the peak of `h²`.
@@ -127,9 +171,14 @@ estimate outside ±max(2 ms, 1/fLow) of the peak, and SR is the peak relative to
   10 dB below the crosspoint, regression from −5 dB to noise + 10 dB (+5 dB when the range is short). The energy
   of the modelled exponential tail beyond the crosspoint is added back (compensation).
 - **Schroeder**: `EDC(t) = Σ_{τ≥t}^{t_c} h²(τ) + C`, in dB re its start.
-- **EDT** (0…−10 dB), **T20** (−5…−25), **T30** (−5…−35): least squares on the EDC, `T = −60 / slope`; a fit is
-  invalid when the EDC does not reach the lower limit before truncation. RT60 is reported from T30, else T20.
-  Curvature `100·(T30/T20 − 1)` %, regression `|r|`.
+- **EDT** (0…−10 dB), **T20** (−5…−25), **T30** (−5…−35): least squares on the EDC, `T = −60 / slope`. A fit is
+  invalid when the EDC does not reach the lower limit before truncation.
+  - **ISO 3382 dynamic range:** the bottom of the evaluation range must lie at least 10 dB above the noise, so INR
+    ≥ 20 dB for EDT, 35 dB for T20 and 45 dB for T30.
+  - **Flagging:** values that do not meet this are still reported (Lundeby compensation often keeps them close), but
+    flagged (`*RangeOk`; `*` in the UI, `!` in the CLI, `*_range_ok` columns in CSV).
+  - **RT60** comes from the T30 that meets the rule, else the T20 that does, else the best valid fit (flagged).
+  - **Also reported:** curvature `100·(T30/T20 − 1)` % and the regression `|r|`.
 - **C35/C50/C80/Cte, D50, Ts** from the zero-phase band energy with the noise floor subtracted and the tail
   compensation added to the late part.
 - **ETC**: squared Hilbert envelope (analytic signal via FFT).
@@ -165,7 +214,13 @@ Limitation: the direct (signal-based) STIPA method with the modulated test signa
 ## Sound level meter (IEC 61672-1 as reference)
 
 Per sample: A, C (biquad cascades) and Z; exponential time weighting `y += (x² − y)·(1−e^(−1/(τ·fs)))`, F: τ = 125 ms,
-S: τ = 1 s (decay rates 34.7 and 4.34 dB/s are tested). Peaks are sample peaks of the weighted signals.
+S: τ = 1 s (decay rates 34.7 and 4.34 dB/s are tested).
+- **Peaks** are inter-sample ("true") peaks of the weighted signals (`TruePeakDetector`).
+- **Method:** 4× oversampling with a 64-tap Kaiser-windowed sinc, each phase normalised to unity DC gain.
+- **Accuracy:** the worst case over all sampling phases for a full-scale sine is −0.02 dB at 4 kHz, −0.17 dB at
+  12 kHz and −0.30 dB at 16 kHz (48 kHz), with no over-reading. Sample peaks read up to 3 dB low at 12 kHz.
+- **Gaps:** when no audio arrives for 1 s, the engine closes the running log interval as *partial*, then emits *gap
+  start* and *gap end* records with the gap length. Readings carry `stale`, `inputConnected` and the data age.
 Leq over a sliding window of 1 s … 24 h (per-second energy ring) and cumulative since reset; L10/L50/L90 from a
 0.1 dB histogram of LAF sampled every 100 ms; C−A = LCeq − LAeq; octave-band Leq 31.5 Hz – 16 kHz with the
 band-pass filters above.

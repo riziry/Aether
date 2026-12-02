@@ -49,6 +49,7 @@ Item {
                             text: modelData.name; color: page.rta.selected === modelData.id ? Theme.accent : Theme.text; font.pixelSize: 12
                             MouseArea { anchors.fill: parent; onClicked: page.rta.selected = modelData.id }
                         }
+                        Text { visible: (modelData.state || "") !== ""; text: (modelData.state || "").toUpperCase(); color: modelData.state === "paused" ? Theme.muted : Theme.alarm; font.pixelSize: 10; font.bold: true }
                         ToolButton { text: modelData.active ? "❚❚" : "▶"; onClicked: page.rta.setEngineActive(modelData.id, !modelData.active); ToolTip.text: modelData.active ? "Pause" : "Resume"; ToolTip.visible: hovered }
                         ToolButton { text: "✕"; onClicked: page.rta.removeEngine(modelData.id) }
                     }
@@ -174,6 +175,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 6
+            AlertBanners { Layout.fillWidth: true; alerts: page.rta.alerts }
             Plot {
                 id: plot
                 Layout.fillWidth: true

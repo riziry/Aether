@@ -41,7 +41,14 @@ struct BandParameters {
     std::string label;            // "125", "1k", "A", "Z"
     double center = 0.0;          // 0 for broadband
     DecayFit edt, t20, t30;
-    double rt = kNaN;             // reported reverberation time: T30, else T20
+    // ISO 3382 dynamic range: the bottom of the evaluation range must lie at least 10 dB above the noise,
+    // i.e. INR >= 20 dB (EDT, 0..-10 dB), 35 dB (T20) and 45 dB (T30). Values outside this are still
+    // reported (they can be useful) but flagged.
+    bool edtRangeOk = false, t20RangeOk = false, t30RangeOk = false;
+    double rt = kNaN;             // reported reverberation time: T30 meeting the range rule, else T20 meeting it,
+                                  // else the best valid fit (then rtRangeOk = false)
+    bool rtRangeOk = false;
+    std::string rtSource;         // "T30" or "T20"
     double c35 = kNaN, c50 = kNaN, c80 = kNaN, cte = kNaN;  // clarity (dB); cte uses the custom split
     double d50 = kNaN;            // definition (0..1)
     double tsMs = kNaN;           // centre time

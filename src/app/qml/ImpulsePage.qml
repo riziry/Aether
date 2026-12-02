@@ -226,10 +226,17 @@ Item {
                                     required property int index
                                     width: 74
                                     readonly property var v: parent.modelData[modelData]
-                                    text: index === 0 ? v : (v === undefined || v === null ? "–" : Number(v).toFixed(["EDT", "T20", "T30", "RT60", "rT30"].includes(modelData) ? 3 : 1))
-                                    color: Theme.text; font.pixelSize: 12; font.family: Theme.mono
+                                    // ISO 3382 dynamic range not met: value marked with * (see the note below the table)
+                                    readonly property bool flagged: parent.modelData[modelData + "_flag"] === true
+                                    text: index === 0 ? v : (v === undefined || v === null ? "–" : Number(v).toFixed(["EDT", "T20", "T30", "RT60", "rT30"].includes(modelData) ? 3 : 1) + (flagged ? "*" : ""))
+                                    color: flagged ? Theme.warn : Theme.text; font.pixelSize: 12; font.family: Theme.mono
                                 }
                             }
+                        }
+                        footer: Text {
+                            topPadding: 6
+                            text: "* below the ISO 3382 dynamic-range requirement (evaluation range at least 10 dB above the noise: INR ≥ 20 dB for EDT, 35 dB for T20, 45 dB for T30). RT60 uses T30, else T20, that meets it."
+                            color: Theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap; width: table.width
                         }
                     }
                 }

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "aether/dsp/biquad.hpp"
+#include "aether/dsp/truepeak.hpp"
 
 #include <cstddef>
 #include <vector>
@@ -87,6 +88,7 @@ private:
     double secA_ = 0, secC_ = 0, secZ_ = 0;
     std::vector<double> secOct_;
     double pkA_ = 0, pkC_ = 0, pkZ_ = 0, prevPkA_ = 0, prevPkC_ = 0, prevPkZ_ = 0;
+    TruePeakDetector tpA_, tpC_, tpZ_;  // peaks are inter-sample (true) peaks
 
     // sliding window ring of per-second energies: [A, C, Z, oct...]
     std::size_t stride_ = 3, ringSeconds_ = 60, ringHead_ = 0, ringFilled_ = 0;

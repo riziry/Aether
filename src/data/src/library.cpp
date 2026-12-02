@@ -300,6 +300,8 @@ bool DataLibrary::appendSplRecord(std::int64_t logId, const engine::SplIntervalR
     SplLogEntry e;
     e.timeUtc = t;
     e.type = "record";
+    // A partial interval was closed early because the input stopped; `seconds` holds the audio it covers.
+    if (r.partial) e.text = "partial interval: input lost";
     e.seconds = r.interval.seconds;
     e.laeq = r.interval.laeq;
     e.lceq = r.interval.lceq;

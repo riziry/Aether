@@ -11,6 +11,7 @@
 #include <QJsonValue>
 #include <QDir>
 #include <QJsonDocument>
+#include <QSettings>
 #include <QUrl>
 
 #include <format>
@@ -33,12 +34,32 @@ QString q(const std::string& s) { return QString::fromStdString(s); }
 std::string localPath(const QUrl& u) { return (u.isLocalFile() ? u.toLocalFile() : u.toString()).toStdString(); }
 }  // namespace
 
-AppController::AppController(QObject* parent) : QObject(parent) {
+AppController::AppController(QObject* parent, bool testMode) : QObject(parent), testMode_(testMode) {
     engine_ = std::make_unique<engine::AudioEngine>();
     const auto dir = data::defaultDataDirectory();
     library_ = std::make_unique<data::DataLibrary>(dir / "library.db");
     logger_ = std::make_unique<data::SplLogger>(*library_);
-    recovery_ = std::make_unique<data::RecoveryManager>(dir / "recovery");
+    const auto recoveryDir = dir / (testMode ? "recovery-test" : "recovery");
+    // Keep the last few workspace copies: the running session's autosave overwrites recovery/session.json.
+    {
+        std::error_code ec;
+        const auto current = recoveryDir / "session.json";
+        if (std::filesystem::exists(current, ec)) {
+            const auto prev = recoveryDir / "previous";
+            std::filesystem::create_directories(prev, ec);
+            const auto stamp = QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss").toStdString();
+            std::filesystem::copy_file(current, prev / ("session-" + stamp + ".json"), std::filesystem::copy_options::overwrite_existing, ec);
+            std::vector<std::filesystem::path> copies;
+            for (const auto& e : std::filesystem::directory_iterator(prev, ec))
+                if (e.path().extension() == ".json") copies.push_back(e.path());
+            std::sort(copies.begin(), copies.end());
+            while (copies.size() > 5) {
+                std::filesystem::remove(copies.front(), ec);
+                copies.erase(copies.begin());
+            }
+        }
+    }
+    recovery_ = std::make_unique<data::RecoveryManager>(recoveryDir);
     recoveryAvailable_ = recovery_->previousRunCrashed();
     traces_ = std::make_unique<TraceController>(this);
     rta_ = std::make_unique<RtaController>(this);
@@ -69,6 +90,7 @@ AppController::~AppController() {
     std::string err;
     recovery_->autosave(collectSession(), &err);
     recovery_->markCleanShutdown();
+    if (!testMode_) QSettings().setValue("workspace/lastSessionPath", sessionPath_);
     rta_->clear();
     tf_->clear();
     spl_->clear();
@@ -134,8 +156,13 @@ void AppController::onTick() {
             std::lock_guard lock(eventMutex_);
             ev.swap(pendingEvents_);
         }
-        for (auto& [k, t] : ev) logEvent(k, t);
+        bool deviceEvent = false;
+        for (auto& [k, t] : ev) {
+            logEvent(k, t);
+            deviceEvent = deviceEvent || k.startsWith("Device") || k.startsWith("Default device");
+        }
         if (!ev.empty()) refreshChannels();
+        if (deviceEvent) emit devicesChanged();  // hot-plug: lists of devices refresh themselves
     }
     rta_->tick();
     tf_->tick();
@@ -579,7 +606,11 @@ data::SessionDocument AppController::collectSession() const {
 }
 
 QString AppController::applySession(const data::SessionDocument& s) {
-    engine_->emergencyStop();
+    // Silence anything that is playing before devices are reconfigured. Only an actual running generator needs
+    // the emergency mute; otherwise the toolbar would show "OUTPUTS MUTED" after every session load or restore.
+    bool playing = false;
+    for (int id : engine_->generatorIds()) playing = playing || engine_->generatorStatus(id).enabled;
+    if (playing) engine_->emergencyStop();
     rta_->clear();
     tf_->clear();
     spl_->clear();
@@ -704,6 +735,34 @@ QString AppController::recover() {
     if (!s) return q(err);
     recoveryAvailable_ = false;
     const QString r = applySession(*s);
+    emit sessionChanged();
+    return r;
+}
+
+bool AppController::restoreOnStart() const { return QSettings().value("workspace/restoreOnStart", true).toBool(); }
+
+void AppController::setRestoreOnStart(bool on) {
+    QSettings().setValue("workspace/restoreOnStart", on);
+    emit settingsChanged();
+}
+
+QString AppController::restoreLastWorkspace() {
+    std::string err;
+    auto s = recovery_->recover(&err);
+    if (!s) return {};  // nothing saved yet: first start
+    if (s->inputs.empty() && s->outputs.empty() && s->engines.empty() && s->traces.empty()) return {};  // empty workspace
+    const QString r = applySession(*s);  // generators come back disabled
+    // Continue the saved session file the workspace belonged to, if there was one.
+    const QString last = QSettings().value("workspace/lastSessionPath").toString();
+    if (!last.isEmpty() && QFileInfo::exists(last)) sessionPath_ = last;
+    std::size_t traces = s->traces.size(), engines = s->engines.size(), cals = s->calibrations.size();
+    logEvent("Workspace", QString("Restored the last workspace: %1 input and %2 output device(s), %3 engine(s), %4 trace(s), %5 calibration(s). "
+                                  "Generators are off. Verify calibrations before measuring.")
+                              .arg(s->inputs.size())
+                              .arg(s->outputs.size())
+                              .arg(engines)
+                              .arg(traces)
+                              .arg(cals));
     emit sessionChanged();
     return r;
 }

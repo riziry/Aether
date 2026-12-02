@@ -1,0 +1,132 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S1 Direct loopback through the engine (virtual cable, gain 1, no delay, -100 dBFS noise), MTW, FIFO 8
+   magnitude max|err| 0.000 dB, phase max|err| 0.00 deg, coherence min 1.0000 (298 points)
+
+S2 Delay finder: pink noise, known delay + -6 dB reflection at +3 ms + noise -30 dB (default 100 Hz-10 kHz, 1 s search)
+   true    1.00 ms -> found    1.000 ms  conf 1.00  valid true
+   true    5.00 ms -> found    5.000 ms  conf 1.00  valid true
+   true   10.00 ms -> found   10.000 ms  conf 1.00  valid true
+   true   20.00 ms -> found   20.000 ms  conf 1.00  valid true
+   true   50.00 ms -> found   50.000 ms  conf 1.00  valid true
+   true  300.00 ms -> found  300.000 ms  conf 1.00  valid true
+   true 1200.00 ms -> found -319.181 ms  conf 0.00  valid false
+
+S3 Known EQ (peak +6 dB 1 kHz Q2, low shelf +4 dB 100 Hz, high shelf -6 dB 8 kHz), offline TF
+   FFT 16K  : max magnitude error 0.014 dB, max phase error 0.07 deg (30 Hz-16 kHz)
+   MTW      : max magnitude error 0.026 dB, max phase error 0.13 deg (30 Hz-16 kHz)
+
+S4 Low coherence: flat system + uncorrelated noise on the measurement, FFT 8K, FIFO 8 frames
+   SNR  30.0 dB: coherence mean 0.999 (theory 0.999), magnitude mean -0.00 dB, max|err| 0.31 dB
+   SNR  10.0 dB: coherence mean 0.909 (theory 0.909), magnitude mean -0.02 dB, max|err| 3.62 dB
+   SNR   0.0 dB: coherence mean 0.531 (theory 0.500), magnitude mean -0.08 dB, max|err| 17.84 dB
+   SNR -10.0 dB: coherence mean 0.196 (theory 0.091), magnitude mean +1.52 dB, max|err| 23.50 dB
+
+S5 LF resolution: +10 dB Q8 resonance at 40 Hz; peak read at 40 Hz and DSP cost (offline, ms CPU per s of audio)
+   FFT 4K : highest point +2.63 dB at 46.88 Hz (true response there +1.52; true peak +10.00 at 40 Hz), estimator bias +1.12 dB, CPU 1.2 ms/s
+   FFT 16K: highest point +6.73 dB at 41.02 Hz (true response there +8.43; true peak +10.00 at 40 Hz), estimator bias -1.70 dB, CPU 1.4 ms/s
+   FFT 64K: highest point +9.80 dB at 40.28 Hz (true response there +9.85; true peak +10.00 at 40 Hz), estimator bias -0.04 dB, CPU 2.0 ms/s
+   MTW    : highest point +8.61 dB at 39.55 Hz (true response there +9.62; true peak +10.00 at 40 Hz), estimator bias -1.01 dB, CPU 9.0 ms/s
+
+S6 Reference interruption through the engine: reference cable cut while the system keeps playing
+   Infinite   : before cut mag -6.02 dB coh 1.000 | 5 s after cut mag -6.02 dB coh 1.000, results still published: yes (ref level -59.4 dBFS); flags: referenceLost true measurementLost false stale false
+   FIFO       : before cut mag -6.02 dB coh 1.000 | 5 s after cut mag -6.02 dB coh 1.000, results still published: yes (ref level -61.0 dBFS); flags: referenceLost true measurementLost false stale false
+   Exponential: before cut mag -6.02 dB coh 1.000 | 5 s after cut mag -6.02 dB coh 1.000, results still published: yes (ref level -59.4 dBFS); flags: referenceLost true measurementLost false stale false
+
+S7 Subwoofer delay: 4th-order LR low-pass 90 Hz + 20 ms, full-band pink reference, noise -40 dB
+   band   100-10000 Hz: found   24.980 ms conf 0.89 valid true
+   band    20-  150 Hz: found   25.140 ms conf 1.00 valid true
+   (the UI exposes no delay-finder band or search-range setting)
+
+S8 Unsynchronised clocks: measurement device runs N ppm fast (reference = generator on another device), FFT 16K FIFO 8
+      0 ppm: coherence @100 Hz 1.000 @1 kHz 1.000 @5 kHz 1.000 @10 kHz 1.000; |H| @10 kHz -0.00 dB
+      5 ppm: coherence @100 Hz 1.000 @1 kHz 1.000 @5 kHz 0.996 @10 kHz 0.976; |H| @10 kHz -0.07 dB
+     20 ppm: coherence @100 Hz 1.000 @1 kHz 0.998 @5 kHz 0.944 @10 kHz 0.667; |H| @10 kHz -1.60 dB
+     50 ppm: coherence @100 Hz 1.000 @1 kHz 0.989 @5 kHz 0.684 @10 kHz 0.094; |H| @10 kHz -9.85 dB
+   (no drift compensation; the engine does not warn when reference and measurement are on different devices)
+
+S9 Peak level accuracy (LZpeak), full-scale tones with worst-case sampling phase; expected +3.01 dBFS-peak
+     1000 Hz: LZpk +3.01 .. +3.01 dB over 64 phases (worst error -0.00 dB, max over-read -0.00 dB)
+     4000 Hz: LZpk +2.99 .. +3.01 dB over 64 phases (worst error -0.02 dB, max over-read -0.00 dB)
+     8000 Hz: LZpk +2.93 .. +3.01 dB over 64 phases (worst error -0.08 dB, max over-read -0.00 dB)
+    12000 Hz: LZpk +2.84 .. +3.01 dB over 64 phases (worst error -0.17 dB, max over-read -0.00 dB)
+    16000 Hz: LZpk +2.71 .. +3.01 dB over 64 phases (worst error -0.30 dB, max over-read -0.00 dB)
+
+S10 IR decay validity vs noise floor (synthetic exponential decay, RT 1.0 s)
+   INR   60 dB -> reported INR  58.7: EDT 1.01 T20 0.99 T30 0.99; RT60 0.99 from T30
+   INR   45 dB -> reported INR  43.8: EDT 1.01 T20 1.00 T30 1.02 (flagged: below ISO range); RT60 1.00 from T20
+   INR   35 dB -> reported INR  33.7: EDT 1.02 T20 1.04 (flagged: below ISO range) T30 invalid; RT60 1.04 from T20 (flagged)
+   INR   25 dB -> reported INR  23.7: EDT 1.06 T20 invalid T30 invalid; RT60 - from  (flagged)
+   (ISO 3382-2: evaluation range bottom >= 10 dB above noise -> T20 needs INR >= 35 dB, T30 >= 45 dB)
+
+S11 Group delay readability: 2 ms delay, SNR 20 dB, FFT 16K FIFO 8, std of group delay 1-2 kHz
+   smoothing none: mean 1.997 ms, std 1.039 ms (true 2.000)
+   smoothing 1/24: mean 2.003 ms, std 0.422 ms (true 2.000)
+   smoothing 1/12: mean 1.996 ms, std 0.420 ms (true 2.000)
+   noise-free, smoothing none: mean 2.000 ms, std 0.242 ms, max|err| 0.764 ms
+   noise-free, smoothing 1/24: mean 2.005 ms, std 0.406 ms, max|err| 1.210 ms
+   noise-free, smoothing 1/12: mean 1.997 ms, std 0.418 ms, max|err| 1.441 ms
+   noise-free, smoothing  1/6: mean 1.997 ms, std 0.418 ms, max|err| 1.198 ms
+   (the group-delay plot uses the display smoothing; default is none)
+
+S12 RTA: pink-noise band flatness and tone level accuracy (offline, 30 s, Welch Hann 50 %)
+   1/3  octave 50 Hz-16 kHz: spread 0.31 dB over resolved bands (0 bands under-resolved at 16K FFT)
+   1/12 octave 50 Hz-16 kHz: spread 0.92 dB over resolved bands (12 bands under-resolved at 16K FFT)
+   Hann     line level of a 0 dBFS tone half a bin off-centre: -1.42 dBFS
+   Flat Top line level of a 0 dBFS tone half a bin off-centre: -0.01 dBFS
+
+S14 DSP load through the engine (virtual cable, real-time, 48 kHz): analysis-thread busy fraction
+    0 RTA (32K, 75 %) +  0 TF (MTW) + 0 SPL: analysis load   0.2 %, input overflows 0
+    1 RTA (32K, 75 %) +  0 TF (MTW) + 0 SPL: analysis load   4.0 %, input overflows 0
+    0 RTA (32K, 75 %) +  1 TF (MTW) + 0 SPL: analysis load   7.7 %, input overflows 0
+    0 RTA (32K, 75 %) +  0 TF (MTW) + 1 SPL: analysis load   1.7 %, input overflows 0
+    1 RTA (32K, 75 %) +  1 TF (MTW) + 1 SPL: analysis load  14.9 %, input overflows 0
+    4 RTA (32K, 75 %) +  4 TF (MTW) + 2 SPL: analysis load  29.3 %, input overflows 0
+    8 RTA (32K, 75 %) +  8 TF (MTW) + 4 SPL: analysis load  43.0 %, input overflows 0
+    0 RTA (32K, 75 %) + 16 TF (MTW) + 0 SPL: analysis load  44.5 %, input overflows 0
+
+S17 Transfer-engine cost breakdown (offline replica of TransferEngine: MTW, FIFO 8, Hann, 50 %, publish at 25 Hz)
+   frames (FFT + accumulate): 9.3 ms per s of audio
+   publish x25/s: spectra 2.6 ms/s, derive 0.7 ms/s, live IR (32K) 59.8 ms/s
+   total 72.4 ms/s = 7.2 % of one core
+
+S19 Two unsynchronised devices through the engine: generator + reference on virtual device A, measurement on device B whose clock runs +20 ppm (MTW, FIFO 8)
+   delay tracking off (delay found once at t = 2 s):
+     t=   5 s: applied delay   59.985 ms (last found   60.025 ms), coherence 100-500 Hz 0.999, 5-10 kHz 0.568, |H| 5-10 kHz median -8.38 dB (true -6.02), frames 8; crossClock true drift pending +0.00 ppm (offset +0.000 ms)
+     t=  15 s: applied delay   59.985 ms (last found   60.227 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.96 ppm (offset +0.270 ms)
+     t=  25 s: applied delay   59.985 ms (last found   60.429 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.03 ppm (offset +0.471 ms)
+     t=  35 s: applied delay   59.985 ms (last found   60.629 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.98 ppm (offset +0.671 ms)
+     t=  45 s: applied delay   59.985 ms (last found   60.831 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.99 ppm (offset +0.871 ms)
+     t=  55 s: applied delay   59.985 ms (last found   61.031 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.00 ppm (offset +1.071 ms)
+     t=  65 s: applied delay   59.985 ms (last found   61.232 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.99 ppm (offset +1.270 ms)
+   delay tracking ON (default: stops when stable):
+     t=   5 s: applied delay   40.296 ms (last found   40.296 ms), coherence 100-500 Hz 1.000, 5-10 kHz 0.942, |H| 5-10 kHz median -6.25 dB (true -6.02), frames 3; crossClock true drift pending +0.00 ppm (offset +0.000 ms)
+     t=  15 s: applied delay   40.337 ms (last found   40.499 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.95 ppm (offset +0.191 ms)
+     t=  25 s: applied delay   40.337 ms (last found   40.700 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.03 ppm (offset +0.392 ms)
+     t=  35 s: applied delay   40.337 ms (last found   40.899 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +19.99 ppm (offset +0.592 ms)
+     t=  45 s: applied delay   40.337 ms (last found   41.102 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.00 ppm (offset +0.792 ms)
+     t=  55 s: applied delay   40.337 ms (last found   41.302 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.01 ppm (offset +0.992 ms)
+     t=  65 s: applied delay   40.337 ms (last found   41.503 ms), coherence 100-500 Hz 1.000, 5-10 kHz 1.000, |H| 5-10 kHz median -6.02 dB (true -6.02), frames 8; crossClock true drift compensated +20.00 ppm (offset +1.192 ms)
+
+S15 Output device lost and reconnected while the generator plays pink noise at -20 dBFS (virtual cable unplugged 3 s)
+   before: block peak -11.9 dBFS, generator enabled true
+   during outage: generator enabled false, output lost true, generator message "muted: its output device was lost; re-enable it when the device is back"
+   after replug: output restarted automatically; first block -300.0 dBFS, first 20 ms -300.0 dBFS, steady -300.0 dBFS; generator enabled false (block = 5.3 ms)
+
+S16 Input device lost for 3 s during SPL logging (1 s intervals) with a running transfer function
+   during outage: TF results published 4 (last result: stale true), SPL readings published 31 with LAF -30.4 (before -30.4); SPL flags: stale true inputConnected false age 2.9 s
+   after replug: TF stale false, SPL stale false inputConnected true
+   log: 9 interval records (1 partial), 1 gap start / 1 gap end records (gap 3.04 s); largest spacing between consecutive records outside declared gaps 1.02 s, longest interval 1.00 s of audio
+   record sequence (audio seconds per interval, p = partial): 1.00 1.00 1.00 1.00 0.02p [gap 3.04s] 1.00 1.00 1.00 1.00
+
+done
+
+(S17 re-run with the replica updated to the engine's 5 Hz live-IR refresh)
+
+
+S17 Transfer-engine cost breakdown (offline replica of TransferEngine: MTW, FIFO 8, Hann, 50 %, publish at 25 Hz, live IR at 5 Hz as in the engine since AUD-09)
+   frames (FFT + accumulate): 10.0 ms per s of audio
+   publish x25/s: spectra 1.7 ms/s, derive 0.7 ms/s, live IR (32K) 14.4 ms/s
+   total 26.8 ms/s = 2.7 % of one core
+
+done

@@ -44,8 +44,10 @@ public:
     void configure(std::size_t fftSize, WindowType window, AverageMode mode, std::size_t fifoFrames, double alpha,
                    TfAveraging averaging);
     void reset();
-    // ref and meas point to fftSize time-aligned samples each.
-    void addFrame(const float* ref, const float* meas);
+    // ref and meas point to fftSize time-aligned samples each. refDelaySamples (0 <= d < 1 normally) is an
+    // additional fractional delay of the reference applied to this frame only (cross-spectrum rotated by
+    // e^{+j 2 pi k d / N}); used to follow clock drift between two devices frame by frame.
+    void addFrame(const float* ref, const float* meas, double refDelaySamples = 0.0);
 
     [[nodiscard]] std::size_t fftSize() const noexcept { return n_; }
     [[nodiscard]] std::size_t bins() const noexcept { return n_ / 2 + 1; }

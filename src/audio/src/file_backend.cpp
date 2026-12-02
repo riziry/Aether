@@ -18,6 +18,8 @@ struct FileBackend::Cable {
     double sampleRate = 48000.0;
     Process process;
     SpscRingBuffer<float> ring{1u << 20};
+    std::atomic<bool> unplugged{false};
+    std::atomic<double> clockPpm{0.0};
 };
 
 namespace {
@@ -74,6 +76,8 @@ public:
 protected:
     virtual bool prepare(std::string& err) = 0;
     virtual bool block(std::size_t frames, const StreamTiming& t) = 0;  // false = finished
+    virtual bool deviceGone() const { return false; }
+    virtual double clockPpm() const { return 0.0; }
 
     void setState(StreamState s, std::string err = {}) {
         std::lock_guard lock(mutex_);
@@ -83,7 +87,7 @@ protected:
 
     void run() {
         const std::size_t frames = static_cast<std::size_t>(status_.bufferFrames);
-        const auto period = std::chrono::duration<double>(static_cast<double>(frames) / status_.sampleRate);
+        const auto period = std::chrono::duration<double>(static_cast<double>(frames) / (status_.sampleRate * (1.0 + clockPpm() * 1e-6)));
         auto next = Clock::now();
         std::int64_t pos = 0;
         clock_.reset(status_.sampleRate);
@@ -91,6 +95,10 @@ protected:
             if (cfg_.realtime) {
                 next += std::chrono::duration_cast<Clock::duration>(period);
                 std::this_thread::sleep_until(next);
+            }
+            if (deviceGone()) {
+                setState(StreamState::DeviceLost, "device removed");
+                return;
             }
             StreamTiming t;
             t.framePosition = pos;
@@ -212,6 +220,8 @@ private:
         if (cable_->ring.write(buf_.data(), n) < n) ++xruns_;
         return true;
     }
+    bool deviceGone() const override { return cable_->unplugged.load(); }
+    double clockPpm() const override { return cable_->clockPpm.load(); }
     OutputSource* src_;
     std::shared_ptr<FileBackend::Cable> cable_;
     std::vector<float> buf_;
@@ -263,6 +273,8 @@ private:
         sink_->onInput(buf_.data(), frames, status_.channels, t);
         return true;
     }
+    bool deviceGone() const override { return cable_->unplugged.load(); }
+    double clockPpm() const override { return cable_->clockPpm.load(); }
     InputSink* sink_;
     std::shared_ptr<FileBackend::Cable> cable_;
     std::vector<float> buf_;
@@ -305,6 +317,7 @@ std::vector<DeviceInfo> FileBackend::enumerate(bool) {
         r.push_back(d);
     }
     for (const auto& [name, cable] : cables_) {
+        if (cable->unplugged.load()) continue;
         DeviceInfo d;
         d.id = "loopback:" + name;
         d.name = name + " (virtual cable)";
@@ -334,6 +347,19 @@ void FileBackend::createLoopback(const std::string& name, int channels, double s
     cables_[name] = std::move(c);
 }
 
+void FileBackend::setLoopbackPlugged(const std::string& name, bool plugged) {
+    std::lock_guard lock(mutex_);
+    if (auto it = cables_.find(name); it != cables_.end()) {
+        if (plugged) it->second->ring.skip(it->second->ring.readable());  // a replugged device starts empty
+        it->second->unplugged.store(!plugged);
+    }
+}
+
+void FileBackend::setLoopbackClockPpm(const std::string& name, double ppm) {
+    std::lock_guard lock(mutex_);
+    if (auto it = cables_.find(name); it != cables_.end()) it->second->clockPpm.store(ppm);
+}
+
 std::unique_ptr<Stream> FileBackend::createInput(const StreamConfig& cfg, InputSink* sink) {
     if (cfg.deviceId.starts_with("file:")) return std::make_unique<FileInputStream>(cfg, sink, nullptr);
     std::lock_guard lock(mutex_);
@@ -344,7 +370,7 @@ std::unique_ptr<Stream> FileBackend::createInput(const StreamConfig& cfg, InputS
     }
     if (cfg.deviceId.starts_with("loopback:")) {
         auto it = cables_.find(cfg.deviceId.substr(9));
-        if (it == cables_.end()) return nullptr;
+        if (it == cables_.end() || it->second->unplugged.load()) return nullptr;
         return std::make_unique<CableInputStream>(cfg, sink, it->second);
     }
     return nullptr;
@@ -355,7 +381,7 @@ std::unique_ptr<Stream> FileBackend::createOutput(const StreamConfig& cfg, Outpu
     std::lock_guard lock(mutex_);
     if (cfg.deviceId.starts_with("loopback:")) {
         auto it = cables_.find(cfg.deviceId.substr(9));
-        if (it == cables_.end()) return nullptr;
+        if (it == cables_.end() || it->second->unplugged.load()) return nullptr;
         return std::make_unique<CableOutputStream>(cfg, src, it->second);
     }
     return nullptr;

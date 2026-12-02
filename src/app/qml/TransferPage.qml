@@ -54,6 +54,7 @@ Item {
                                     color: page.tf.selected === modelData.id ? Theme.accent : Theme.text
                                     MouseArea { anchors.fill: parent; onClicked: if (!modelData.liveAverage) page.tf.selected = modelData.id }
                                 }
+                                Text { visible: (modelData.state || "") !== ""; text: (modelData.state || "").toUpperCase(); color: modelData.state === "paused" ? Theme.muted : modelData.state === "waiting for signal" ? Theme.warn : Theme.alarm; font.pixelSize: 10; font.bold: true }
                                 CheckBox {
                                     visible: !modelData.liveAverage
                                     text: "avg"; font.pixelSize: 10
@@ -124,6 +125,21 @@ Item {
                             Slider { id: blank; Layout.fillWidth: true; from: 0; to: 0.9; value: page.tf.coherenceBlank; onMoved: page.tf.coherenceBlank = value }
                             Text { text: (blank.value * 100).toFixed(0) + " %"; color: Theme.text; font.pixelSize: 11 }
                         }
+                        Text { text: "Signal gate"; color: Theme.muted }
+                        RowLayout {
+                            CheckBox {
+                                id: gateOn; text: "on"; checked: (page.cfg.signalGateDbfs || -90) > -299
+                                onToggled: page.set("signalGateDbfs", checked ? gateLevel.value : -300)
+                                ToolTip.text: "Frames whose reference or measurement is below this level are not averaged (pulled cable, muted source); the trace keeps the last valid data and is flagged"
+                                ToolTip.visible: hovered
+                            }
+                            SpinBox {
+                                id: gateLevel; enabled: gateOn.checked; from: -140; to: -40; stepSize: 5; editable: true
+                                value: (page.cfg.signalGateDbfs || -90) > -299 ? page.cfg.signalGateDbfs : -90
+                                onValueModified: page.set("signalGateDbfs", value)
+                            }
+                            Text { text: "dBFS"; color: Theme.muted; font.pixelSize: 11 }
+                        }
                     }
                     RowLayout {
                         Button { text: "Capture"; onClicked: win.notify(page.tf.capture(page.tf.selected)) }
@@ -144,7 +160,20 @@ Item {
                             validator: DoubleValidator {}
                             onEditingFinished: page.tf.setDelay(page.tf.selected, parseFloat(text))
                         }
-                        Text { text: "ms  (" + Theme.num((page.tf.status.delayMs || 0) / 1000 * App.speedOfSound, 2) + " m)"; color: Theme.muted }
+                        Text {
+                            text: "ms  (" + Theme.num((page.tf.status.delayMs || 0) / 1000 * App.speedOfSound, 2) + " m)"
+                                  + (page.tf.status.driftCompensated ? "  + drift " + Theme.num(page.tf.status.driftOffsetMs || 0, 3) + " ms" : "")
+                            color: Theme.muted
+                        }
+                    }
+                    // Clock domains: reference and measurement from different devices drift apart.
+                    Text {
+                        visible: page.tf.status.crossClock === true
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 11
+                        text: page.tf.status.driftCompensated
+                              ? "Reference and measurement are on different device clocks: drift " + Theme.num(page.tf.status.driftPpm || 0, 2) + " ppm, compensated frame by frame."
+                              : "Reference and measurement are on different device clocks: measuring the drift (needs about 8 s of steady signal). High-frequency results are unreliable until it is compensated."
+                        color: page.tf.status.driftCompensated ? Theme.muted : Theme.warn
                     }
                     RowLayout {
                         Repeater {
@@ -158,10 +187,55 @@ Item {
                     }
                     Text {
                         visible: page.tf.status.foundMs !== undefined
-                        text: "found " + Theme.num(page.tf.status.foundMs, 3) + " ms · confidence " + Theme.num((page.tf.status.confidence || 0) * 100, 0) + " %"
-                              + (page.tf.status.inverted ? " · POLARITY INVERTED" : "") + (page.tf.status.stable ? " · stable" : "")
-                        color: (page.tf.status.confidence || 0) > 0.6 ? Theme.ok : Theme.warn
+                        text: page.tf.status.foundValid === false
+                              ? "not found: " + (page.tf.status.atSearchLimit ? "the peak is at the edge of the ±" + Theme.num(page.tf.status.finderRangeMs || 0, 0) + " ms range (delay probably longer — widen the range)"
+                                                                               : "confidence too low (" + Theme.num((page.tf.status.confidence || 0) * 100, 0) + " %) — check the signal, band and range")
+                              : "found " + Theme.num(page.tf.status.foundMs, 3) + " ms · confidence " + Theme.num((page.tf.status.confidence || 0) * 100, 0) + " %"
+                                + (page.tf.status.inverted ? " · POLARITY INVERTED" : "") + (page.tf.status.stable ? " · stable" : "")
+                        color: page.tf.status.foundValid !== false && (page.tf.status.confidence || 0) > 0.6 ? Theme.ok : Theme.warn
                         font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                    // Delay finder band and search range (sub, long throw, full range)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ComboBox {
+                            id: finderPreset
+                            Layout.fillWidth: true
+                            model: ["Full range: 100 Hz–10 kHz, ±1 s", "Subwoofer: 20–150 Hz, ±1 s", "Long throw: 500 Hz–4 kHz, ±2 s", "Custom"]
+                            readonly property var presets: [[100, 10000, 1000], [20, 150, 1000], [500, 4000, 2000]]
+                            currentIndex: {
+                                const lo = page.tf.status.finderLowHz, hi = page.tf.status.finderHighHz, r = page.tf.status.finderRangeMs
+                                for (let i = 0; i < presets.length; ++i) if (presets[i][0] === lo && presets[i][1] === hi && presets[i][2] === r) return i
+                                return 3
+                            }
+                            onActivated: if (currentIndex < 3) page.tf.setConfig(page.tf.selected, { delayFinderLowHz: presets[currentIndex][0], delayFinderHighHz: presets[currentIndex][1], delaySearchMs: presets[currentIndex][2] })
+                            ToolTip.text: "Delay finder band and search range. Use the subwoofer band for subs (the found delay is the impulse peak, including the crossover's group delay)."
+                            ToolTip.visible: hovered
+                        }
+                    }
+                    RowLayout {
+                        Text { text: "band"; color: Theme.muted; font.pixelSize: 11 }
+                        TextField {
+                            Layout.preferredWidth: 56
+                            text: Theme.num(page.tf.status.finderLowHz || 100, 0)
+                            validator: DoubleValidator { bottom: 10; top: 20000 }
+                            onEditingFinished: page.tf.setConfig(page.tf.selected, { delayFinderLowHz: parseFloat(text) })
+                        }
+                        Text { text: "–"; color: Theme.muted }
+                        TextField {
+                            Layout.preferredWidth: 64
+                            text: Theme.num(page.tf.status.finderHighHz || 10000, 0)
+                            validator: DoubleValidator { bottom: 20; top: 24000 }
+                            onEditingFinished: page.tf.setConfig(page.tf.selected, { delayFinderHighHz: parseFloat(text) })
+                        }
+                        Text { text: "Hz  ±"; color: Theme.muted; font.pixelSize: 11 }
+                        TextField {
+                            Layout.preferredWidth: 56
+                            text: Theme.num(page.tf.status.finderRangeMs || 1000, 0)
+                            validator: DoubleValidator { bottom: 10; top: 5000 }
+                            onEditingFinished: page.tf.setConfig(page.tf.selected, { delaySearchMs: parseFloat(text) })
+                        }
+                        Text { text: "ms"; color: Theme.muted; font.pixelSize: 11 }
                     }
                     Text {
                         text: "levels ref " + Theme.db(page.tf.status.referenceDbfs) + " / meas " + Theme.db(page.tf.status.measurementDbfs) + " dBFS · mean coherence " + Theme.num((page.tf.status.meanCoherence || 0) * 100, 0) + " %"
@@ -179,6 +253,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 6
+            AlertBanners { Layout.fillWidth: true; alerts: page.tf.alerts }
             Plot {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 4
                 title: "Magnitude"

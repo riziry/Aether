@@ -14,6 +14,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <chrono>
 #include <deque>
 #include <memory>
 
@@ -28,6 +29,24 @@ class AppController;
 
 QVariant jsonToVariant(const nlohmann::json& j);
 nlohmann::json variantToJson(const QVariant& v);
+
+// When an engine last produced a new result. A running engine without a new result for 1.5 s is stale:
+// its input stopped (device lost, stream stalled) and the trace on screen is frozen.
+struct Freshness {
+    std::uint64_t seq = 0;
+    std::chrono::steady_clock::time_point changed = std::chrono::steady_clock::now();
+    void update(std::uint64_t s) {
+        if (s != seq) {
+            seq = s;
+            changed = std::chrono::steady_clock::now();
+        }
+    }
+    [[nodiscard]] double age() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - changed).count(); }
+    [[nodiscard]] bool stale() const { return age() > 1.5; }
+};
+
+// Signal-integrity alert shown as a banner on a measurement page.
+QVariantMap makeAlert(int engineId, const QString& level, const QString& text);
 
 // ------------------------------------------------------------------------------------------------
 class TraceController : public QObject {
@@ -85,11 +104,13 @@ class RtaController : public PlotSource {
     Q_PROPERTY(QVariantList engines READ engines NOTIFY enginesChanged)
     Q_PROPERTY(QVariantMap readout READ readout NOTIFY readoutChanged)
     Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY enginesChanged)
+    Q_PROPERTY(QVariantList alerts READ alerts NOTIFY alertsChanged)
 public:
     explicit RtaController(AppController* app);
     QVector<PlotCurve> curves(int kind) const override;
     engine::SpectrographBlock spectrogramRows(quint64 after, int maxRows) const;
     QVariantList engines() const;
+    QVariantList alerts() const { return alerts_; }
     QVariantMap readout() const { return readout_; }
     int selected() const { return selected_; }
     void setSelected(int id);
@@ -115,15 +136,18 @@ public:
 signals:
     void enginesChanged();
     void readoutChanged();
+    void alertsChanged();
 
 private:
+    [[nodiscard]] bool isStale(const engine::SpectrumEngine& e) const;
     AppController* app_;
     std::vector<std::shared_ptr<engine::SpectrumEngine>> engines_;
     std::map<int, QString> colors_;
     std::map<int, bool> visible_;
-    std::map<int, std::uint64_t> seen_;
+    std::map<int, Freshness> seen_;
     int selected_ = -1;
     QVariantMap readout_;
+    QVariantList alerts_;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -133,10 +157,12 @@ class TransferController : public PlotSource {
     Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY enginesChanged)
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(double coherenceBlank MEMBER coherenceBlank_ NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList alerts READ alerts NOTIFY alertsChanged)
 public:
     explicit TransferController(AppController* app);
     QVector<PlotCurve> curves(int kind) const override;
     QVariantList engines() const;
+    QVariantList alerts() const { return alerts_; }
     int selected() const { return selected_; }
     void setSelected(int id);
     QVariantMap status() const { return status_; }
@@ -169,18 +195,22 @@ signals:
     void enginesChanged();
     void statusChanged();
     void settingsChanged();
+    void alertsChanged();
 
 private:
-    QVector<PlotCurve> engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col) const;
+    QVector<PlotCurve> engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim) const;
+    // "" when live, else a short state: "paused", "no data", "reference lost", "measurement lost"
+    [[nodiscard]] QString signalState(int id, bool active, const engine::TransferResult* r) const;
     AppController* app_;
     std::vector<std::shared_ptr<engine::TransferEngine>> engines_;
     std::vector<std::shared_ptr<engine::LiveAverageEngine>> averages_;
     std::map<int, QString> colors_;
     std::map<int, bool> visible_;
-    std::map<int, std::uint64_t> seen_;
+    std::map<int, Freshness> seen_;
     int selected_ = -1;
     double coherenceBlank_ = 0.0;
     QVariantMap status_;
+    QVariantList alerts_;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -397,10 +427,18 @@ class AppController : public QObject {
     Q_PROPERTY(QObject* traces READ traces CONSTANT)
     Q_PROPERTY(QObject* remote READ remote CONSTANT)
     Q_PROPERTY(QVariantMap automation READ automation NOTIFY automationChanged)
+    Q_PROPERTY(bool restoreOnStart READ restoreOnStart WRITE setRestoreOnStart NOTIFY settingsChanged)
 
 public:
-    explicit AppController(QObject* parent = nullptr);
+    // testMode (command-line test aids): keeps its recovery copy apart from the user's real workspace.
+    explicit AppController(QObject* parent = nullptr, bool testMode = false);
     ~AppController() override;
+
+    // Workspace persistence: the last workspace (devices, engines, traces, calibrations; generators always off)
+    // is restored on a normal start. Returns an empty string or an error/warning text.
+    QString restoreLastWorkspace();
+    bool restoreOnStart() const;
+    void setRestoreOnStart(bool on);
 
     engine::AudioEngine& engine() { return *engine_; }
     data::DataLibrary& library() { return *library_; }
@@ -490,6 +528,7 @@ signals:
     void eventsChanged();
     void settingsChanged();
     void tick();
+    void devicesChanged();  // a device was added, removed, lost or recovered (hot-plug)
 
 private:
     void onTick();
@@ -513,6 +552,7 @@ private:
     data::SessionDocument session_;
     QString sessionPath_;
     bool recoveryAvailable_ = false;
+    bool testMode_ = false;
     QVariantMap status_;
     QVariantList channels_, streams_, events_;
     std::mutex eventMutex_;

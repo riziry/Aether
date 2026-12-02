@@ -153,7 +153,10 @@ json toJson(const engine::TransferConfig& c) {
             {"stopTrackingWhenStable", c.stopTrackingWhenStable},
             {"stableToleranceMs", c.stableToleranceMs},
             {"stableCount", c.stableCount},
-            {"applyFoundDelay", c.applyFoundDelay}};
+            {"applyFoundDelay", c.applyFoundDelay},
+            {"signalGateDbfs", c.signalGateDbfs},
+            {"compensateDrift", c.compensateDrift},
+            {"driftProbeSeconds", c.driftProbeSeconds}};
 }
 
 void fromJson(const json& j, engine::TransferConfig& c) {
@@ -166,9 +169,12 @@ void fromJson(const json& j, engine::TransferConfig& c) {
     c.averaging = avgFrom(j, "averaging", c.averaging);
     get(j, "averageFrames", c.averageFrames);
     get(j, "averageSeconds", c.averageSeconds);
-    std::string t;
-    get(j, "averagingType", t);
-    c.averagingType = t == "Polar" ? dsp::TfAveraging::Polar : dsp::TfAveraging::Vector;
+    // Only when present: the UI applies partial updates ({"smoothingFraction": 12}), which must not reset
+    // the averaging type.
+    if (std::string t; j.contains("averagingType") && j["averagingType"].is_string()) {
+        t = j["averagingType"].get<std::string>();
+        c.averagingType = t == "Polar" ? dsp::TfAveraging::Polar : dsp::TfAveraging::Vector;
+    }
     get(j, "delayMs", c.delayMs);
     get(j, "smoothingFraction", c.smoothingFraction);
     get(j, "invertPolarity", c.invertPolarity);
@@ -182,6 +188,9 @@ void fromJson(const json& j, engine::TransferConfig& c) {
     get(j, "stableToleranceMs", c.stableToleranceMs);
     get(j, "stableCount", c.stableCount);
     get(j, "applyFoundDelay", c.applyFoundDelay);
+    get(j, "signalGateDbfs", c.signalGateDbfs);
+    get(j, "compensateDrift", c.compensateDrift);
+    get(j, "driftProbeSeconds", c.driftProbeSeconds);
 }
 
 json toJson(const engine::SplMeterConfig& c) {
@@ -213,10 +222,12 @@ json toJson(const engine::GeneratorSettings& g) {
 }
 
 void fromJson(const json& j, engine::GeneratorSettings& g) {
+    // Fields absent from `j` keep their value: the UI applies partial updates ({"fadeInMs": 500}), which must
+    // not drop the routing or reset the mode.
     get(j, "name", g.name);
     get(j, "outputDeviceId", g.outputDeviceId);
-    g.routes.clear();
-    if (auto it = j.find("routes"); it != j.end() && it->is_array())
+    if (auto it = j.find("routes"); it != j.end() && it->is_array()) {
+        g.routes.clear();
         for (const auto& r : *it) {
             engine::OutputRoute o;
             get(r, "channel", o.channel);
@@ -224,10 +235,12 @@ void fromJson(const json& j, engine::GeneratorSettings& g) {
             get(r, "enabled", o.enabled);
             g.routes.push_back(o);
         }
+    }
     if (auto it = j.find("signal"); it != j.end()) fromJson(*it, g.signal);
-    std::string mode;
-    get(j, "mode", mode);
-    g.mode = mode == "MultiMono" ? engine::GeneratorMode::MultiMono : mode == "File" ? engine::GeneratorMode::File : engine::GeneratorMode::Mono;
+    if (std::string mode; j.contains("mode") && j["mode"].is_string()) {
+        mode = j["mode"].get<std::string>();
+        g.mode = mode == "MultiMono" ? engine::GeneratorMode::MultiMono : mode == "File" ? engine::GeneratorMode::File : engine::GeneratorMode::Mono;
+    }
     get(j, "files", g.files);
     get(j, "loopFiles", g.loopFiles);
     get(j, "fadeInMs", g.fadeInMs);
@@ -282,12 +295,10 @@ void fromJson(const json& j, audio::StreamConfig& c) {
     get(j, "deviceId", c.deviceId);
     get(j, "sampleRate", c.sampleRate);
     get(j, "bufferFrames", c.bufferFrames);
-    std::string m;
-    get(j, "mode", m);
-    c.mode = m == "Exclusive" ? audio::ShareMode::Exclusive : audio::ShareMode::Shared;
-    std::string f;
-    get(j, "preferredFormat", f);
-    c.preferredFormat = audio::sampleFormatFromName(f).value_or(audio::SampleFormat::Float32);
+    if (j.contains("mode") && j["mode"].is_string())
+        c.mode = j["mode"].get<std::string>() == "Exclusive" ? audio::ShareMode::Exclusive : audio::ShareMode::Shared;
+    if (j.contains("preferredFormat") && j["preferredFormat"].is_string())
+        c.preferredFormat = audio::sampleFormatFromName(j["preferredFormat"].get<std::string>()).value_or(c.preferredFormat);
     get(j, "channels", c.channels);
     get(j, "allowResampling", c.allowResampling);
     get(j, "loop", c.loop);

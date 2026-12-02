@@ -94,7 +94,24 @@ BandParameters analyzeBand(std::span<const double> decayIr, std::span<const doub
     p.edt = fitDecay(edc, fs, 0.0, -10.0);
     p.t20 = fitDecay(edc, fs, -5.0, -25.0);
     p.t30 = fitDecay(edc, fs, -5.0, -35.0);
-    p.rt = p.t30.valid ? p.t30.seconds : (p.t20.valid ? p.t20.seconds : kNaN);
+    p.edtRangeOk = p.inrDb >= 20.0;
+    p.t20RangeOk = p.inrDb >= 35.0;
+    p.t30RangeOk = p.inrDb >= 45.0;
+    if (p.t30.valid && p.t30RangeOk) {
+        p.rt = p.t30.seconds;
+        p.rtSource = "T30";
+        p.rtRangeOk = true;
+    } else if (p.t20.valid && p.t20RangeOk) {
+        p.rt = p.t20.seconds;
+        p.rtSource = "T20";
+        p.rtRangeOk = true;
+    } else if (p.t30.valid) {
+        p.rt = p.t30.seconds;
+        p.rtSource = "T30";
+    } else if (p.t20.valid) {
+        p.rt = p.t20.seconds;
+        p.rtSource = "T20";
+    }
     if (p.t20.valid && p.t30.valid) p.curvaturePercent = 100.0 * (p.t30.seconds / p.t20.seconds - 1.0);
     const std::size_t step = std::max<std::size_t>(1, edc.size() / 2000);
     p.edcStepSeconds = static_cast<double>(step) / fs;

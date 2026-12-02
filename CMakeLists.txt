@@ -47,3 +47,8 @@ if(AETHER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+option(AETHER_BUILD_TOOLS "Build the field-audit harness (simulated scenarios with known answers)" ON)
+if(AETHER_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()

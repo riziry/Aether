@@ -26,6 +26,7 @@ qt_add_qml_module(aether
         qml/Panel.qml
         qml/LevelMeter.qml
         qml/Field.qml
+        qml/AlertBanners.qml
         qml/RtaPage.qml
         qml/TransferPage.qml
         qml/ImpulsePage.qml

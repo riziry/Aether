@@ -6,6 +6,7 @@ add_executable(aether_tests
     test_ir_sti.cpp
     test_spl_generator.cpp
     test_engine_data.cpp
+    test_field_audit.cpp
 )
 target_link_libraries(aether_tests PRIVATE aether_dsp aether_audio aether_engine aether_data aether_sqlite aether_catch2)
 aether_configure_target(aether_tests)

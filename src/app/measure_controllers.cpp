@@ -3,6 +3,7 @@
 
 #include "aether/data/json_io.hpp"
 
+#include <QDateTime>
 #include <QUrl>
 
 #include <cmath>
@@ -13,7 +14,21 @@ namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
 std::string localPath(const QUrl& u) { return (u.isLocalFile() ? u.toLocalFile() : u.toString()).toStdString(); }
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+// Capture names carry the local wall-clock time the user sees (stored timestamps stay UTC).
+std::string localClock() { return QDateTime::currentDateTime().toString("HH:mm:ss").toStdString(); }
+QColor dimmed(QColor c) {
+    c.setAlphaF(0.4f);
+    return c;
+}
 }  // namespace
+
+QVariantMap makeAlert(int engineId, const QString& level, const QString& text) {
+    QVariantMap m;
+    m["engine"] = engineId;
+    m["level"] = level;
+    m["text"] = text;
+    return m;
+}
 
 // ================================================================================================
 // Traces and targets
@@ -359,9 +374,18 @@ QVariantList RtaController::engines() const {
         m["active"] = e->active();
         m["channel"] = c.channel;
         m["channelName"] = app_->channelLabel(c.channel);
+        m["state"] = !e->active() ? "paused" : isStale(*e) ? "no data" : "";
         r << m;
     }
     return r;
+}
+
+bool RtaController::isStale(const engine::SpectrumEngine& e) const {
+    if (!e.active()) return false;
+    auto it = seen_.find(e.id());
+    const bool silent = it == seen_.end() || it->second.stale();
+    const auto ch = app_->engine().channel(e.config().channel);
+    return silent || (ch && !ch->connected);
 }
 
 QVariantMap RtaController::config(int id) const {
@@ -409,7 +433,7 @@ QString RtaController::capture(int id) {
         if (e->id() != id) continue;
         auto r = e->result();
         if (!r) return "no data yet";
-        auto t = data::traceFromSpectrum(*r, e->name() + " " + data::nowUtc().substr(11, 8), e->name());
+        auto t = data::traceFromSpectrum(*r, e->name() + " " + localClock(), e->name());
         t.channels = app_->channelLabel(e->config().channel).toStdString();
         t.settings = data::toJson(e->config());
         t.averaging = std::string(dsp::averageModeName(e->config().averaging));
@@ -435,10 +459,25 @@ void RtaController::tick() {
     bool changed = false;
     for (const auto& e : engines_) {
         const auto s = e->resultSequence();
-        if (s != seen_[e->id()]) {
-            seen_[e->id()] = s;
+        if (s != seen_[e->id()].seq) {
+            seen_[e->id()].update(s);
             changed = true;
         }
+    }
+    // Signal integrity: a running analyser without new spectra is showing frozen data.
+    QVariantList alerts;
+    for (const auto& e : engines_) {
+        if (!isStale(*e)) continue;
+        const auto ch = app_->engine().channel(e->config().channel);
+        const QString why = ch && !ch->connected ? QString("its input device is disconnected (reconnecting)") : QString("no audio is arriving");
+        alerts << makeAlert(e->id(), "alarm",
+                            QString("NO DATA — %1: %2; the trace is frozen (%3 s old)").arg(q(e->name()), why).arg(seen_[e->id()].age(), 0, 'f', 0));
+    }
+    if (alerts != alerts_) {
+        alerts_ = alerts;
+        emit alertsChanged();
+        emit enginesChanged();
+        changed = true;
     }
     if (changed) {
         QVariantMap r;
@@ -476,7 +515,8 @@ QVector<PlotCurve> RtaController::curves(int kind) const {
         if (visible_.contains(e->id()) && !visible_.at(e->id())) continue;
         auto r = e->result();
         if (!r) continue;
-        const QColor col(colorOf(e->id()));
+        const bool stale = isStale(*e);
+        const QColor col = stale ? dimmed(QColor(colorOf(e->id()))) : QColor(colorOf(e->id()));
         if (!r->bandDb.empty() && kind != PlotView::Spectrum) {
             PlotCurve c;
             c.name = q(e->name());
@@ -494,6 +534,7 @@ QVector<PlotCurve> RtaController::curves(int kind) const {
         c.name = q(e->name());
         c.color = col;
         c.width = 1.4f;
+        c.dashed = stale;
         c.points.reserve(static_cast<int>(r->freq.size()));
         for (std::size_t i = 0; i < r->freq.size(); ++i) c.points << QPointF(r->freq[i], r->lineDb[i]);
         out << c;
@@ -599,6 +640,9 @@ QVariantList TransferController::engines() const {
         m["measurementName"] = app_->channelLabel(c.measurement);
         m["delayMs"] = c.delayMs;
         m["liveAverage"] = false;
+        const auto res = e->result();
+        m["state"] = signalState(e->id(), e->active(), res.get());
+        m["crossClock"] = res && res->crossClock;
         r << m;
     }
     for (const auto& e : averages_) {
@@ -611,9 +655,21 @@ QVariantList TransferController::engines() const {
         m["liveAverage"] = true;
         m["referenceName"] = QString("%1 engines").arg(e->config().sources.size());
         m["measurementName"] = q(std::string(dsp::traceAverageName(e->config().type)));
+        const auto res = e->result();
+        m["state"] = signalState(e->id(), e->active(), res.get());
         r << m;
     }
     return r;
+}
+
+QString TransferController::signalState(int id, bool active, const engine::TransferResult* r) const {
+    if (!active) return "paused";
+    auto it = seen_.find(id);
+    if (!r || r->stale || it == seen_.end() || it->second.stale()) return "no data";
+    if (r->freq.empty()) return "waiting for signal";  // audio arrives but nothing has passed the signal gate yet
+    if (r->referenceLost) return "reference lost";
+    if (r->measurementLost) return "measurement lost";
+    return {};
 }
 
 QVariantMap TransferController::config(int id) const {
@@ -707,8 +763,8 @@ QVariantList TransferController::delayComparison() const {
 QString TransferController::capture(int id) {
     auto grab = [&](const std::shared_ptr<const engine::TransferResult>& r, const std::string& name, const std::string& channels,
                     const nlohmann::json& settings) -> QString {
-        if (!r) return "no data yet";
-        auto t = data::traceFromTransfer(*r, name + " " + data::nowUtc().substr(11, 8), name);
+        if (!r || r->freq.empty()) return "no data yet";
+        auto t = data::traceFromTransfer(*r, name + " " + localClock(), name);
         t.channels = channels;
         t.settings = settings;
         app_->tracesController()->add(std::move(t));
@@ -733,33 +789,80 @@ QString TransferController::captureAll() {
 void TransferController::tick() {
     bool changed = false;
     for (const auto& e : engines_)
-        if (const auto s = e->resultSequence(); s != seen_[e->id()]) {
-            seen_[e->id()] = s;
+        if (const auto s = e->resultSequence(); s != seen_[e->id()].seq) {
+            seen_[e->id()].update(s);
             changed = true;
         }
     for (const auto& e : averages_)
-        if (const auto s = e->resultSequence(); s != seen_[e->id()]) {
-            seen_[e->id()] = s;
+        if (const auto s = e->resultSequence(); s != seen_[e->id()].seq) {
+            seen_[e->id()].update(s);
             changed = true;
         }
+    // Signal integrity banners: never let a frozen trace look live.
+    QVariantList alerts;
+    auto alertFor = [&](int id, const std::string& name, bool active, const engine::TransferResult* r) {
+        const QString state = signalState(id, active, r);
+        if (state.isEmpty() || state == "paused") return;
+        const double age = r && r->lastFrameSeconds >= 0.0 ? r->publishedSeconds - r->lastFrameSeconds : seen_[id].age();
+        QString text;
+        if (state == "waiting for signal") {
+            const QString which = r && r->referenceLost && r->measurementLost ? QString("reference and measurement are")
+                                  : r && r->referenceLost                    ? QString("the reference is")
+                                                                             : QString("the measurement is");
+            alerts << makeAlert(id, "warn", QString("WAITING FOR SIGNAL — %1: %2 below the signal gate. Is the generator on and routed?").arg(q(name), which));
+            return;
+        }
+        if (state == "no data")
+            text = QString("NO DATA — %1: no audio is arriving (device lost or stalled); the trace is frozen").arg(q(name));
+        else if (state == "reference lost")
+            text = QString("REFERENCE LOST — %1: the reference input is silent; averaging is paused and the trace shows the last valid data (%2 s old)")
+                       .arg(q(name))
+                       .arg(age, 0, 'f', 0);
+        else
+            text = QString("MEASUREMENT LOST — %1: the measurement input is silent; averaging is paused and the trace shows the last valid data (%2 s old)")
+                       .arg(q(name))
+                       .arg(age, 0, 'f', 0);
+        alerts << makeAlert(id, "alarm", text);
+    };
+    for (const auto& e : engines_) alertFor(e->id(), e->name(), e->active(), e->result().get());
+    for (const auto& e : averages_) alertFor(e->id(), e->name(), e->active(), e->result().get());
+    if (alerts != alerts_) {
+        alerts_ = alerts;
+        emit alertsChanged();
+        emit enginesChanged();
+        changed = true;
+    }
     QVariantMap st;
     for (const auto& e : engines_) {
         if (e->id() != selected_) continue;
         const auto ds = e->delayStatus();
+        const auto cfg = e->config();
         st["delayMs"] = e->delayMs();
         st["searching"] = ds.searching;
         st["tracking"] = ds.tracking;
         st["stable"] = ds.stable;
+        st["finderLowHz"] = cfg.delayFinderLowHz;
+        st["finderHighHz"] = cfg.delayFinderHighHz;
+        st["finderRangeMs"] = cfg.delaySearchMs;
+        st["signalGateDbfs"] = cfg.signalGateDbfs;
         if (ds.last) {
             st["foundMs"] = ds.last->delaySeconds * 1000.0;
             st["confidence"] = ds.last->confidence;
             st["inverted"] = ds.last->inverted;
             st["peakToNoise"] = ds.last->peakToNoiseDb;
+            st["foundValid"] = ds.last->valid;
+            st["atSearchLimit"] = ds.last->atSearchLimit;
         }
         if (auto r = e->result()) {
             st["frames"] = static_cast<int>(r->frames);
             st["referenceDbfs"] = r->referenceDbfs;
             st["measurementDbfs"] = r->measurementDbfs;
+            st["state"] = signalState(e->id(), e->active(), r.get());
+            st["crossClock"] = r->crossClock;
+            st["driftValid"] = r->driftValid;
+            st["driftCompensated"] = r->driftCompensated;
+            st["driftPpm"] = r->driftPpm;
+            st["driftOffsetMs"] = r->driftOffsetMs;
             double cs = 0.0;
             int n = 0;
             for (std::size_t i = 0; i < r->freq.size(); ++i)
@@ -777,12 +880,13 @@ void TransferController::tick() {
     if (changed) emit curvesChanged();
 }
 
-QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col) const {
+QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim) const {
     QVector<PlotCurve> out;
     PlotCurve c;
     c.name = name;
-    c.color = col;
+    c.color = dim ? dimmed(col) : col;
     c.width = 1.5f;
+    c.dashed = dim;  // frozen data (reference/measurement lost, no data) is drawn faint and dashed
     if (kind == PlotView::ImpulseLinear) {
         for (std::size_t i = 0; i < r.ir.size(); ++i) c.points << QPointF(r.irTimeMs[i], r.ir[i]);
         out << c;
@@ -809,12 +913,13 @@ QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult
 
 QVector<PlotCurve> TransferController::curves(int kind) const {
     QVector<PlotCurve> out;
-    auto addEngine = [&](int id, const std::string& name, const std::shared_ptr<const engine::TransferResult>& r) {
+    auto addEngine = [&](int id, const std::string& name, bool active, const std::shared_ptr<const engine::TransferResult>& r) {
         if (!r || (visible_.contains(id) && !visible_.at(id))) return;
-        out += engineCurves(*r, kind, q(name), QColor(colorOf(id)));
+        const QString state = signalState(id, active, r.get());
+        out += engineCurves(*r, kind, q(name), QColor(colorOf(id)), !state.isEmpty() && state != "paused");
     };
-    for (const auto& e : engines_) addEngine(e->id(), e->name(), e->result());
-    for (const auto& e : averages_) addEngine(e->id(), e->name(), e->result());
+    for (const auto& e : engines_) addEngine(e->id(), e->name(), e->active(), e->result());
+    for (const auto& e : averages_) addEngine(e->id(), e->name(), e->active(), e->result());
     if (kind != PlotView::ImpulseLinear) out += app_->tracesController()->traceCurves(data::TraceKind::Transfer, kind);
     if (kind == PlotView::Magnitude) out += app_->tracesController()->targetCurves();
     return out;

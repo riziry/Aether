@@ -37,6 +37,32 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl+Shift+M", "Pause", "F12"]; context: Qt.ApplicationShortcut; onActivated: App.emergencyStop() }
     Shortcut { sequence: StandardKey.Save; onActivated: App.sessionPath === "" ? saveAsDialog.open() : win.notify(App.saveSession()) }
 
+    // Measurement shortcuts (not triggered while typing in a text field). F1 lists them.
+    function measureController() { return currentPage === "tf" ? App.tf : (currentPage === "rta" || currentPage === "spectrograph") ? App.rta : null }
+    Shortcut {
+        sequence: "Space"; enabled: win.measureController() !== null
+        onActivated: { const c = win.measureController(); const e = c.capture(c.selected); win.notify(e.length ? e : "Captured") }
+    }
+    Shortcut {
+        sequence: "Shift+Space"; enabled: win.measureController() !== null
+        onActivated: { const e = win.measureController().captureAll(); win.notify(e.length ? e : "Captured all engines") }
+    }
+    Shortcut { sequence: "R"; enabled: win.measureController() !== null; onActivated: { const c = win.measureController(); c.resetAverages(c.selected); win.notify("Averages reset") } }
+    Shortcut { sequence: "F"; enabled: win.currentPage === "tf" && App.tf.selected >= 0; onActivated: { App.tf.findDelay(App.tf.selected); win.notify("Finding delay…") } }
+    Shortcut {
+        sequence: "T"; enabled: win.currentPage === "tf" && App.tf.selected >= 0
+        onActivated: { const on = App.tf.status.tracking !== true; App.tf.setTracking(App.tf.selected, on); win.notify(on ? "Delay tracking on" : "Delay tracking off") }
+    }
+    Repeater {
+        model: ["rta", "spectrograph", "tf", "ir", "spl", "gen", "devices", "cal", "data", "settings"]
+        Item {
+            required property string modelData
+            required property int index
+            Shortcut { sequence: "Alt+" + ((index + 1) % 10); onActivated: win.currentPage = modelData }
+        }
+    }
+    Shortcut { sequence: "F1"; onActivated: keysPopup.open() }
+
     header: ToolBar {
         background: Rectangle { color: "#101317"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border } }
         RowLayout {
@@ -155,6 +181,7 @@ ApplicationWindow {
                 font.pixelSize: 11
                 text: App.events.length > 0 ? App.events[0].time + "  " + App.events[0].kind + ": " + App.events[0].text : "Ready. Open audio devices on the Audio Devices page."
             }
+            Text { text: "F1: keys"; color: Theme.muted; font.pixelSize: 11 }
             Text { text: "FFT: " + App.fftBackend + "   AETHER " + App.version(); color: Theme.muted; font.pixelSize: 11 }
         }
     }
@@ -189,6 +216,42 @@ ApplicationWindow {
         Label { text: "AETHER did not shut down cleanly last time.\nRestore the automatically saved session?\n(Generators are always restored switched off.)" }
         onAccepted: win.notify(App.recover())
         onRejected: App.discardRecovery()
+    }
+
+    Popup {
+        id: keysPopup
+        anchors.centerIn: parent
+        modal: true
+        padding: 18
+        background: Rectangle { color: "#1b1f24"; radius: 6; border.color: Theme.border }
+        GridLayout {
+            columns: 2
+            columnSpacing: 24
+            rowSpacing: 6
+            Repeater {
+                model: [
+                    ["Space", "Capture the selected engine (RTA, spectrograph, transfer function)"],
+                    ["Shift+Space", "Capture all engines on the page"],
+                    ["R", "Reset averages of the selected engine"],
+                    ["F", "Find delay (transfer function)"],
+                    ["T", "Delay tracking on/off (transfer function)"],
+                    ["Alt+1 … Alt+0", "RTA, Spectrograph, Transfer function, Impulse response, SPL, Generator, Devices, Calibration, Data, Settings"],
+                    ["Ctrl+S", "Save the session"],
+                    ["Ctrl+Shift+M, Pause, F12", "EMERGENCY STOP: mute every output"],
+                    ["F1", "This list"]
+                ]
+                delegate: Item {
+                    required property var modelData
+                    Layout.columnSpan: 2
+                    implicitWidth: row.implicitWidth; implicitHeight: row.implicitHeight
+                    RowLayout {
+                        id: row
+                        Text { text: modelData[0]; color: Theme.accent; font.family: Theme.mono; font.pixelSize: 14; Layout.preferredWidth: 230 }
+                        Text { text: modelData[1]; color: Theme.text; font.pixelSize: 14 }
+                    }
+                }
+            }
+        }
     }
 
     Popup {

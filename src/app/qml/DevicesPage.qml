@@ -10,6 +10,8 @@ Item {
     property var devices: App.devices(false)
     property bool detailed: false
     function refresh() { devices = App.devices(detailed) }
+    // Hot-plug: refresh when a device appears, disappears, is lost or comes back (detailed probing stays manual).
+    Connections { target: App; function onDevicesChanged() { page.devices = App.devices(false); page.detailed = false } }
 
     RowLayout {
         anchors.fill: parent

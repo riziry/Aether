@@ -57,7 +57,7 @@ void TransferAccumulator::reset() {
     }
 }
 
-void TransferAccumulator::addFrame(const float* ref, const float* meas) {
+void TransferAccumulator::addFrame(const float* ref, const float* meas, double refDelaySamples) {
     spec_->transform(ref, x_.data());
     spec_->transform(meas, y_.data());
     const std::size_t nb = bins();
@@ -70,6 +70,11 @@ void TransferAccumulator::addFrame(const float* ref, const float* meas) {
         pyy_[k] = c * (yr * yr + yi * yi);
         // conj(X) * Y
         pxy_[k] = Complex(c * (xr * yr + xi * yi), c * (xr * yi - xi * yr));
+    }
+    if (refDelaySamples != 0.0) {
+        // Reading the reference d samples late means X_read = X e^{+j w d}; undo it on the cross-spectrum.
+        const double w = kTwoPi * refDelaySamples / static_cast<double>(n_);
+        for (std::size_t k = 0; k < nb; ++k) pxy_[k] *= std::polar(1.0, w * static_cast<double>(k));
     }
     axx_.add(pxx_);
     ayy_.add(pyy_);

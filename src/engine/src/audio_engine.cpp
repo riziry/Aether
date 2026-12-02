@@ -14,6 +14,7 @@
 #include <format>
 #include <map>
 #include <shared_mutex>
+#include <utility>
 #include <thread>
 
 namespace aether::engine {
@@ -144,6 +145,7 @@ struct AudioEngine::Impl final : ProcessContext {
     mutable std::mutex devMutex;  // sessions
     std::map<std::string, std::unique_ptr<InputSession>> inputs;
     std::map<std::string, std::unique_ptr<OutputSession>> outputs;
+    std::vector<std::string> lostOutputs;  // analysis thread only: outputs lost in this cycle
 
     mutable std::mutex engMutex;
     std::vector<std::shared_ptr<MeasurementEngine>> engines;
@@ -184,6 +186,11 @@ struct AudioEngine::Impl final : ProcessContext {
         return t.anchorIndex + static_cast<std::int64_t>(std::llround((time - static_cast<double>(t.anchorTime)) * rate / 1e7));
     }
     double timeSeconds() const override { return std::chrono::duration<double>(Clock::now() - t0).count(); }
+    bool sameClock(ChannelId a, ChannelId b) const override {
+        auto x = channels.find(a), y = channels.find(b);
+        if (x == channels.end() || y == channels.end()) return true;
+        return x->second->timeline == y->second->timeline;
+    }
 
     // ------------------------------------------------------------------------------------------
     void emit(EngineEvent::Kind k, std::string device, std::string msg) {
@@ -394,6 +401,11 @@ struct AudioEngine::Impl final : ProcessContext {
             if (!s->lost && (st.state == audio::StreamState::DeviceLost || st.state == audio::StreamState::Error)) {
                 s->lost = true;
                 s->nextRetry = now + 1.0;
+                // Silence the mixer now; the generators themselves are disabled after devMutex is released
+                // (lock order genMutex -> devMutex). A reconnected device must never resume test signals on
+                // its own.
+                s->mixer.emergency();
+                lostOutputs.push_back(id);
                 emit(EngineEvent::Kind::DeviceLost, id, st.error);
             }
             if (s->lost && (change || now >= s->nextRetry)) {
@@ -409,6 +421,28 @@ struct AudioEngine::Impl final : ProcessContext {
                 }
             }
         }
+    }
+
+    // Disables every enabled generator on the given (lost) output devices. Called by the analysis thread with
+    // chMutex held shared and devMutex released.
+    void muteGeneratorsOf(const std::vector<std::string>& devices) {
+        std::vector<int> muted;
+        {
+            std::lock_guard genLock(genMutex);
+            std::lock_guard devLock(devMutex);
+            for (auto& [gid, g] : generators) {
+                if (!g.enabled || std::find(devices.begin(), devices.end(), g.session) == devices.end()) continue;
+                g.enabled = false;
+                g.error = "muted: its output device was lost; re-enable it when the device is back";
+                if (auto out = outputs.find(g.session); out != outputs.end() && g.slot >= 0) out->second->mixer.setTarget(g.slot, 0.0f, 0);
+                muted.push_back(gid);
+            }
+            // The mixer was put into emergency mode when the loss was detected; with every voice on these
+            // devices now at zero it can accept new voices again once the user re-enables a generator.
+            for (const auto& d : devices)
+                if (auto out = outputs.find(d); out != outputs.end()) out->second->mixer.clearEmergency();
+        }
+        for (int gid : muted) emit(EngineEvent::Kind::Info, {}, std::format("generator {} muted: output device lost", gid));
     }
 
     void markConnected(const std::vector<ChannelId>& ids, bool on) {
@@ -432,6 +466,7 @@ struct AudioEngine::Impl final : ProcessContext {
                     drainTaps(now, refs);
                     checkSessions(now);
                 }
+                if (!lostOutputs.empty()) muteGeneratorsOf(std::exchange(lostOutputs, {}));
                 std::vector<std::shared_ptr<MeasurementEngine>> list;
                 {
                     std::lock_guard lock(engMutex);

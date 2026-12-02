@@ -1,0 +1,7 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S18 Soak: 10 min, 4 RTA (32K, 75 %) + 4 TF (MTW, FIFO 8, tracking on) + 2 SPL (1 s log intervals) through the virtual cable
+   t=    60 s load  25.6 % mem  189.2 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 120
+   t=   120 s load  28.1 % mem  195.0 MB, input overflows 0, output xruns 0, TF median -6.019 dB, delay 1.000 ms, SPL records 240
+   t=   180 s load  28.7 % mem  201.1 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 360
+   t=   240 s load  21.4 % mem  206.7 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 480

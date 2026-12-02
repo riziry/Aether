@@ -21,6 +21,8 @@
   .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; margin-top:8px; font-size:13px; }
   .grid b { display:block; font-size:16px; font-variant-numeric: tabular-nums; }
   .note { font-size:11px; color:var(--warn); margin-top:6px; }
+  .card.stale { border-left-color:#5a5f66; } .card.stale .big, .card.stale .grid b { color:var(--muted); text-decoration: line-through; }
+  .stalebar { background:#4a1414; color:#ffd9d9; border:1px solid var(--alarm); border-radius:4px; padding:4px 8px; font-weight:700; font-size:13px; margin-top:6px; }
   canvas { width:100%; height:60px; margin-top:8px; }
   footer { padding:8px 16px; font-size:11px; color:var(--muted); }
 </style>
@@ -41,11 +43,13 @@ function render(status) {
     const id = 'm' + m.id; seen.add(id);
     let card = document.getElementById(id);
     if (!card) { card = document.createElement('div'); card.id = id; host.appendChild(card); }
-    card.className = 'card ' + (m.state || 'ok');
+    // A frozen meter (input lost / no audio) must never look live.
+    card.className = 'card ' + (m.stale ? 'stale' : (m.state || 'ok'));
     const h = histories[id] = histories[id] || [];
-    h.push(m.LAeq); if (h.length > 240) h.shift();
+    h.push(m.stale ? -999 : m.LAeq); if (h.length > 240) h.shift();
+    const staleBar = m.stale ? `<div class="stalebar">${m.inputConnected === false ? 'NO INPUT — device disconnected' : 'NO DATA — no audio arriving'}${m.dataAge !== undefined ? ' · last values ' + m.dataAge.toFixed(0) + ' s old' : ''}</div>` : '';
     card.innerHTML = `<div class="label">${m.label} · ${m.metric || 'LAeq'} (${m.leqWindow}s window)</div>
-      <div class="big">${fmt(m.metricValue)} <span class="unit">${m.unit || ''}</span></div>
+      <div class="big">${fmt(m.metricValue)} <span class="unit">${m.unit || ''}</span></div>${staleBar}
       <div class="grid"><span>LAF<b>${fmt(m.LAF)}</b></span><span>LCpeak<b>${fmt(m.LCpk)}</b></span><span>LCeq<b>${fmt(m.LCeq)}</b></span>
       <span>LAFmax<b>${fmt(m.LAFmax)}</b></span><span>L10<b>${fmt(m.L10)}</b></span><span>L90<b>${fmt(m.L90)}</b></span></div>
       ${m.compensation ? `<div class="note">includes ${m.compensation.toFixed(1)} dB location compensation ${m.compensationNote || ''}</div>` : ''}
@@ -55,7 +59,12 @@ function render(status) {
     const vals = h.filter(v => v > -900); if (vals.length < 2) continue;
     const lo = Math.min(...vals) - 3, hi = Math.max(...vals) + 3;
     c.strokeStyle = '#4fc3f7'; c.lineWidth = 3; c.beginPath();
-    h.forEach((v, i) => { const x = i / 239 * 520, y = 120 - (v - lo) / (hi - lo) * 120; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    let pen = false;  // gaps (no data) break the line
+    h.forEach((v, i) => {
+      if (v < -900) { pen = false; return; }
+      const x = i / 239 * 520, y = 120 - (v - lo) / (hi - lo) * 120;
+      pen ? c.lineTo(x, y) : c.moveTo(x, y); pen = true;
+    });
     c.stroke();
   }
   for (const el of [...host.children]) if (!seen.has(el.id)) el.remove();

@@ -111,7 +111,10 @@ DelayEstimate run(std::span<const T> ref, std::span<const T> meas, double fs, co
     const double c1 = std::clamp((est.peakToNoiseDb - 12.0) / 18.0, 0.0, 1.0);
     const double c2 = std::clamp(est.secondaryRatioDb / 6.0, 0.0, 1.0);
     est.confidence = c1 * c2;
-    est.valid = est.confidence > 0.0;
+    // A peak at the edge of the search range is most likely the flank of a peak outside it (delay longer than
+    // the range): not a valid estimate however strong it is.
+    est.atSearchLimit = std::llabs(best) >= maxLag - 1;
+    est.valid = est.confidence >= kMinDelayConfidence && !est.atSearchLimit;
     return est;
 }
 

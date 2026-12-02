@@ -44,10 +44,13 @@ no locks at all.
 
 Each input device writes its channels into histories indexed by absolute sample number. Every (re)started stream
 records the system time (QueryPerformanceCounter, the WASAPI timestamp clock) of its first frame; this anchors
-its timeline. Channels on one device map 1:1; channels on different devices map through the anchors. Independent
-clocks drift; the `ClockMonitor` estimates each device's real rate (ppm shown per stream) and transfer-function
-engines spanning two devices follow the drift by delay tracking. Adaptive resampling between devices is not
-implemented.
+its timeline. Channels on one device map 1:1; channels on different devices map through the anchors at the nominal
+rate. Independent clocks drift:
+- **Clock rate:** the `ClockMonitor` estimates each device's real rate (ppm shown per stream).
+- **Transfer functions across clocks:** an engine spanning two timelines (`ProcessContext::sameClock` false)
+  estimates the drift from its own delay trend and shifts every frame's reference by the accumulated drift (integer
+  plus fractional; see DSP.md).
+- **Not implemented:** adaptive resampling between devices.
 
 The generator's internal reference is a continuous tap of each mixer slot (zeros when silent): its index equals
 the output device's frame count, so it can serve as the reference of a transfer function ("loopback routing").
@@ -63,12 +66,31 @@ the output device's frame count, so it can serve as the reference of a transfer 
   samples) and every generator is disabled. It is reachable from the toolbar, `Ctrl+Shift+M`, `Pause`, `F12`, the
   REST API and the WebSocket viewer.
 - The final mix is hard-limited to ±1.0 and clipped samples are counted and shown.
+- **Device loss:** when an output device is lost, its mixer is silenced at once and the analysis thread disables
+  every generator on it.
+  - **Lock order:** this happens after the device lock is released (generator map → sessions).
+  - **Reconnection:** the engine reconnects the stream on its own, but the generators stay off until the operator
+    enables them again, with fade-in.
+
+## Signal integrity
+
+Results never look live when they are not:
+- **Transfer function:** each result carries *reference lost*, *measurement lost* and *stale* flags and the time of
+  its newest frame. A per-frame quarter-level gate keeps silent or dropped-out frames out of the averages.
+- **SPL:** readings carry `stale`, `inputConnected` and the data age. The SPL engine turns an input outage into a
+  partial interval plus gap start/end records, which the app writes into the hash-chained log.
+- **RTA:** staleness is detected by its controller (no new spectrum for 1.5 s, or a disconnected channel).
+- **Pages:** show banners, and frozen traces are drawn faint and dashed.
 
 ## Data
 
 - **Session**: folder `<name>.aether` with `session.json` (devices, engines with channel *keys*, generator settings,
   presets, traces, targets, calibrations, channel names) and `ir/<id>.wav`. Saved atomically (write + rename).
-- **Recovery**: lock file + autosave every minute under `%LOCALAPPDATA%\AETHER\recovery`.
+- **Recovery / workspace**: lock file + autosave every minute and on exit under `%LOCALAPPDATA%\AETHER\recovery`
+  (the five previous copies in `previous\`).
+  - **Normal start:** restores this workspace, with generators disabled.
+  - **After a crash:** the user is asked first.
+  - **Test modes** (`--test-cable`, `--shot`) use `recovery-test`.
 - **Library** (`%LOCALAPPDATA%\AETHER\library.db`, SQLite WAL): searchable index of sessions and traces,
   calibration and verification history, SPL logs.
 - **SPL logs**: each entry (interval records, notes, alarms, start/stop) is hashed with SHA-256 over the previous
