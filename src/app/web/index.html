@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AETHER remote</title>
+<style>
+  :root { color-scheme: dark; --bg:#111418; --card:#1b2027; --text:#e8eaed; --muted:#8a939f; --ok:#4caf50; --warn:#ffb300; --alarm:#e53935; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid #222831; }
+  header h1 { font-size:16px; margin:0; font-weight:600; letter-spacing:.08em; }
+  #conn { font-size:12px; color:var(--muted); }
+  #stop { margin-left:auto; background:var(--alarm); color:#fff; border:0; border-radius:6px; padding:10px 14px; font-weight:700; cursor:pointer; }
+  main { display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:12px; padding:16px; }
+  .card { background:var(--card); border-radius:10px; padding:14px; border-left:6px solid var(--ok); }
+  .card.warning { border-left-color:var(--warn); } .card.alarm { border-left-color:var(--alarm); }
+  .label { font-size:13px; color:var(--muted); }
+  .big { font-size:46px; font-weight:700; font-variant-numeric: tabular-nums; line-height:1.1; }
+  .unit { font-size:14px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; margin-top:8px; font-size:13px; }
+  .grid b { display:block; font-size:16px; font-variant-numeric: tabular-nums; }
+  .note { font-size:11px; color:var(--warn); margin-top:6px; }
+  canvas { width:100%; height:60px; margin-top:8px; }
+  footer { padding:8px 16px; font-size:11px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header><h1>AETHER</h1><span id="session"></span><span id="conn">connecting…</span><button id="stop">EMERGENCY STOP</button></header>
+<main id="meters"></main>
+<footer>Read-only monitor. Levels are dB SPL only for channels with a software calibration; otherwise dBFS.</footer>
+<script>
+const token = new URLSearchParams(location.search).get('token');
+const histories = {};
+function fmt(v) { return (v === undefined || v < -900) ? '–' : v.toFixed(1); }
+function render(status) {
+  document.getElementById('session').textContent = status.session || '';
+  const host = document.getElementById('meters');
+  const seen = new Set();
+  for (const m of status.meters || []) {
+    const id = 'm' + m.id; seen.add(id);
+    let card = document.getElementById(id);
+    if (!card) { card = document.createElement('div'); card.id = id; host.appendChild(card); }
+    card.className = 'card ' + (m.state || 'ok');
+    const h = histories[id] = histories[id] || [];
+    h.push(m.LAeq); if (h.length > 240) h.shift();
+    card.innerHTML = `<div class="label">${m.label} · ${m.metric || 'LAeq'} (${m.leqWindow}s window)</div>
+      <div class="big">${fmt(m.metricValue)} <span class="unit">${m.unit || ''}</span></div>
+      <div class="grid"><span>LAF<b>${fmt(m.LAF)}</b></span><span>LCpeak<b>${fmt(m.LCpk)}</b></span><span>LCeq<b>${fmt(m.LCeq)}</b></span>
+      <span>LAFmax<b>${fmt(m.LAFmax)}</b></span><span>L10<b>${fmt(m.L10)}</b></span><span>L90<b>${fmt(m.L90)}</b></span></div>
+      ${m.compensation ? `<div class="note">includes ${m.compensation.toFixed(1)} dB location compensation ${m.compensationNote || ''}</div>` : ''}
+      ${m.calibrated ? '' : '<div class="note">uncalibrated input (dBFS)</div>'}
+      <canvas width="520" height="120"></canvas>`;
+    const c = card.querySelector('canvas').getContext('2d');
+    const vals = h.filter(v => v > -900); if (vals.length < 2) continue;
+    const lo = Math.min(...vals) - 3, hi = Math.max(...vals) + 3;
+    c.strokeStyle = '#4fc3f7'; c.lineWidth = 3; c.beginPath();
+    h.forEach((v, i) => { const x = i / 239 * 520, y = 120 - (v - lo) / (hi - lo) * 120; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+  }
+  for (const el of [...host.children]) if (!seen.has(el.id)) el.remove();
+}
+function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${token ? '?token=' + token : ''}`);
+  ws.onopen = () => document.getElementById('conn').textContent = 'live';
+  ws.onclose = () => { document.getElementById('conn').textContent = 'reconnecting…'; setTimeout(connect, 1500); };
+  ws.onmessage = e => render(JSON.parse(e.data));
+  document.getElementById('stop').onclick = () => { if (confirm('Mute all AETHER outputs?')) ws.send('emergency-stop'); };
+}
+connect();
+</script>
+</body>
+</html>

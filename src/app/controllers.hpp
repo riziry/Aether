@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "plotview.hpp"
+
+#include "aether/data/library.hpp"
+#include "aether/data/model.hpp"
+#include "aether/dsp/ir.hpp"
+#include "aether/engine/audio_engine.hpp"
+#include "aether/engine/ir_measurement.hpp"
+
+#include <QObject>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <deque>
+#include <memory>
+
+class QHttpServer;
+class QHttpServerRequest;
+class QTcpServer;
+class QWebSocket;
+
+namespace aether::app {
+
+class AppController;
+
+QVariant jsonToVariant(const nlohmann::json& j);
+nlohmann::json variantToJson(const QVariant& v);
+
+// ------------------------------------------------------------------------------------------------
+class TraceController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList traces READ traces NOTIFY tracesChanged)
+    Q_PROPERTY(QVariantList targets READ targets NOTIFY targetsChanged)
+public:
+    explicit TraceController(AppController* app);
+    QVariantList traces() const;
+    QVariantList targets() const;
+    std::vector<data::Trace>& all() { return traces_; }
+    std::vector<data::TargetCurve>& allTargets() { return targets_; }
+    void add(data::Trace t);
+    void setAll(std::vector<data::Trace> t, std::vector<data::TargetCurve> targets);
+    QVector<PlotCurve> traceCurves(data::TraceKind kind, int plotKind) const;
+    QVector<PlotCurve> targetCurves() const;
+
+    Q_INVOKABLE void setVisible(const QString& id, bool v);
+    Q_INVOKABLE void rename(const QString& id, const QString& name);
+    Q_INVOKABLE void setColor(const QString& id, const QString& color);
+    Q_INVOKABLE void setFolder(const QString& id, const QString& folder);
+    Q_INVOKABLE void setNotes(const QString& id, const QString& notes);
+    Q_INVOKABLE void remove(const QString& id);
+    Q_INVOKABLE void duplicate(const QString& id);
+    Q_INVOKABLE void move(const QString& id, int delta);
+    Q_INVOKABLE QString average(const QStringList& ids, const QString& type, const QString& name);
+    Q_INVOKABLE QString exportText(const QString& id, const QUrl& file);
+    Q_INVOKABLE QString importText(const QUrl& file);
+    Q_INVOKABLE QVariantMap info(const QString& id) const;
+    // targets
+    Q_INVOKABLE void setTargetVisible(const QString& id, bool v);
+    Q_INVOKABLE void setTargetOffset(const QString& id, double db);
+    Q_INVOKABLE void setTargetTolerance(const QString& id, double up, double down);
+    Q_INVOKABLE double fitTarget(const QString& targetId, const QString& traceId);
+    Q_INVOKABLE QString compliance(const QString& targetId, const QString& traceId) const;
+    Q_INVOKABLE QString importTarget(const QUrl& file);
+    Q_INVOKABLE QString exportTarget(const QString& id, const QUrl& file);
+    Q_INVOKABLE QString targetFromTrace(const QString& traceId, const QString& name);
+    Q_INVOKABLE void removeTarget(const QString& id);
+
+signals:
+    void tracesChanged();
+    void targetsChanged();
+
+private:
+    data::Trace* find(const QString& id);
+    AppController* app_;
+    std::vector<data::Trace> traces_;
+    std::vector<data::TargetCurve> targets_;
+};
+
+// ------------------------------------------------------------------------------------------------
+class RtaController : public PlotSource {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList engines READ engines NOTIFY enginesChanged)
+    Q_PROPERTY(QVariantMap readout READ readout NOTIFY readoutChanged)
+    Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY enginesChanged)
+public:
+    explicit RtaController(AppController* app);
+    QVector<PlotCurve> curves(int kind) const override;
+    engine::SpectrographBlock spectrogramRows(quint64 after, int maxRows) const;
+    QVariantList engines() const;
+    QVariantMap readout() const { return readout_; }
+    int selected() const { return selected_; }
+    void setSelected(int id);
+    void tick();
+    std::vector<std::shared_ptr<engine::SpectrumEngine>>& list() { return engines_; }
+    std::shared_ptr<engine::SpectrumEngine> add(const QString& name, const engine::SpectrumConfig& cfg, const QString& color);
+    QString colorOf(int id) const;
+    void setColorOf(int id, const QString& c);
+    void clear();
+
+    Q_INVOKABLE int addEngine(int channel);
+    Q_INVOKABLE void removeEngine(int id);
+    Q_INVOKABLE QVariantMap config(int id) const;
+    Q_INVOKABLE void setConfig(int id, const QVariantMap& cfg);
+    Q_INVOKABLE void setEngineName(int id, const QString& name);
+    Q_INVOKABLE void setEngineVisible(int id, bool v);
+    Q_INVOKABLE void setEngineActive(int id, bool v);
+    Q_INVOKABLE void resetAverages(int id);
+    Q_INVOKABLE void clearPeak(int id);
+    Q_INVOKABLE QString capture(int id);
+    Q_INVOKABLE QString captureAll();
+
+signals:
+    void enginesChanged();
+    void readoutChanged();
+
+private:
+    AppController* app_;
+    std::vector<std::shared_ptr<engine::SpectrumEngine>> engines_;
+    std::map<int, QString> colors_;
+    std::map<int, bool> visible_;
+    std::map<int, std::uint64_t> seen_;
+    int selected_ = -1;
+    QVariantMap readout_;
+};
+
+// ------------------------------------------------------------------------------------------------
+class TransferController : public PlotSource {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList engines READ engines NOTIFY enginesChanged)
+    Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY enginesChanged)
+    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(double coherenceBlank MEMBER coherenceBlank_ NOTIFY settingsChanged)
+public:
+    explicit TransferController(AppController* app);
+    QVector<PlotCurve> curves(int kind) const override;
+    QVariantList engines() const;
+    int selected() const { return selected_; }
+    void setSelected(int id);
+    QVariantMap status() const { return status_; }
+    void tick();
+    std::vector<std::shared_ptr<engine::TransferEngine>>& list() { return engines_; }
+    std::vector<std::shared_ptr<engine::LiveAverageEngine>>& averages() { return averages_; }
+    std::shared_ptr<engine::TransferEngine> add(const QString& name, const engine::TransferConfig& cfg, const QString& color);
+    QString colorOf(int id) const;
+    void clear();
+
+    Q_INVOKABLE int addEngine(int reference, int measurement);
+    Q_INVOKABLE void removeEngine(int id);
+    Q_INVOKABLE QVariantMap config(int id) const;
+    Q_INVOKABLE void setConfig(int id, const QVariantMap& cfg);
+    Q_INVOKABLE void setEngineName(int id, const QString& name);
+    Q_INVOKABLE void setEngineVisible(int id, bool v);
+    Q_INVOKABLE void setEngineActive(int id, bool v);
+    Q_INVOKABLE void resetAverages(int id);
+    Q_INVOKABLE void findDelay(int id);
+    Q_INVOKABLE void setTracking(int id, bool on);
+    Q_INVOKABLE void setDelay(int id, double ms);
+    Q_INVOKABLE void nudgeDelay(int id, double ms);
+    Q_INVOKABLE QVariantList delayHistory(int id) const;
+    Q_INVOKABLE QVariantList delayComparison() const;  // every engine's delay relative to the selected engine
+    Q_INVOKABLE QString capture(int id);
+    Q_INVOKABLE QString captureAll();
+    Q_INVOKABLE int addLiveAverage(const QVariantList& sourceIds, const QString& type);
+
+signals:
+    void enginesChanged();
+    void statusChanged();
+    void settingsChanged();
+
+private:
+    QVector<PlotCurve> engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col) const;
+    AppController* app_;
+    std::vector<std::shared_ptr<engine::TransferEngine>> engines_;
+    std::vector<std::shared_ptr<engine::LiveAverageEngine>> averages_;
+    std::map<int, QString> colors_;
+    std::map<int, bool> visible_;
+    std::map<int, std::uint64_t> seen_;
+    int selected_ = -1;
+    double coherenceBlank_ = 0.0;
+    QVariantMap status_;
+};
+
+// ------------------------------------------------------------------------------------------------
+class SplController : public PlotSource {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList meters READ meters NOTIFY metersChanged)
+    Q_PROPERTY(bool logging READ logging NOTIFY loggingChanged)
+    Q_PROPERTY(QVariantList logs READ logs NOTIFY logsChanged)
+    Q_PROPERTY(QString webUrl READ webUrl NOTIFY loggingChanged)
+public:
+    explicit SplController(AppController* app);
+    QVector<PlotCurve> curves(int kind) const override;
+    QVariantList meters() const { return meters_; }
+    bool logging() const { return !activeLogs_.empty(); }
+    QVariantList logs() const;
+    QString webUrl() const;
+    void tick();
+    struct Meter {
+        std::shared_ptr<engine::SplEngine> engine;
+        QString label, color = "#4FC3F7";
+        double warning = 95.0, alarm = 100.0;
+        QString metric = "LAeq";  // metric compared with the thresholds
+        bool alarmState = false, warningState = false;
+        std::deque<QPointF> history;  // (minutes ago, LAF) sampled at 2 Hz
+        std::deque<QPointF> intervals;  // (seconds since start, LAeq) per log interval
+        double t0 = -1;
+    };
+    std::vector<Meter>& list() { return meters2_; }
+    void clear();
+    QVariantMap readingsMap(const Meter& m) const;
+
+    Q_INVOKABLE int addMeter(int channel);
+    Q_INVOKABLE void removeMeter(int id);
+    Q_INVOKABLE void configure(int id, const QVariantMap& cfg);
+    Q_INVOKABLE QVariantMap config(int id) const;
+    Q_INVOKABLE void resetMeter(int id);
+    Q_INVOKABLE QString startLogging(const QString& name);
+    Q_INVOKABLE void stopLogging();
+    Q_INVOKABLE void addNote(const QString& text);
+    Q_INVOKABLE QVariantMap verifyLog(qint64 id);
+    Q_INVOKABLE QString exportLog(qint64 id, const QString& format, const QUrl& file);
+    Q_INVOKABLE QVariantList logSeries(qint64 id) const;
+
+signals:
+    void metersChanged();
+    void loggingChanged();
+    void logsChanged();
+
+private:
+    AppController* app_;
+    std::vector<Meter> meters2_;
+    QVariantList meters_;
+    std::map<int, std::int64_t> activeLogs_;  // engine id -> log id
+    mutable std::mutex intervalMutex_;
+    std::vector<engine::SplIntervalRecord> pendingIntervals_;
+};
+
+// ------------------------------------------------------------------------------------------------
+class GeneratorController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QStringList signalTypes READ signalTypes CONSTANT)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+    Q_PROPERTY(double safetyLimit READ safetyLimit NOTIFY settingsChanged)
+public:
+    explicit GeneratorController(AppController* app);
+    QVariantMap settings() const;
+    QVariantMap status() const { return status_; }
+    QStringList signalTypes() const;
+    QVariantList presets() const;
+    double safetyLimit() const;
+    void tick();
+    void ensureGenerator();
+    int id() const { return id_; }
+    std::vector<data::GeneratorPreset>& presetList() { return presets_; }
+    void reset();
+
+    Q_INVOKABLE QString apply(const QVariantMap& settings);
+    Q_INVOKABLE QString enable();
+    Q_INVOKABLE void disable();
+    Q_INVOKABLE QString setLevel(double dbfs, bool confirm);
+    Q_INVOKABLE QString stepLevel(double delta, bool confirm);
+    Q_INVOKABLE void recallPreset(int index);
+    Q_INVOKABLE void storePreset(int index, const QString& name);
+    Q_INVOKABLE QString setSafetyLimit(double dbfs, bool confirmed);
+
+signals:
+    void settingsChanged();
+    void statusChanged();
+    void presetsChanged();
+
+private:
+    AppController* app_;
+    int id_ = 0;
+    std::vector<data::GeneratorPreset> presets_;
+    QVariantMap status_;
+};
+
+// ------------------------------------------------------------------------------------------------
+class ImpulseController : public PlotSource {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY stateChanged)
+    Q_PROPERTY(QString stage READ stage NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap analysis READ analysis NOTIFY analysisChanged)
+    Q_PROPERTY(QVariantList bandTable READ bandTable NOTIFY analysisChanged)
+    Q_PROPERTY(QString histogramParameter MEMBER histogramParameter_ NOTIFY analysisChanged)
+    Q_PROPERTY(double fdwCycles MEMBER fdwCycles_ NOTIFY analysisChanged)
+    Q_PROPERTY(bool fdw MEMBER fdw_ NOTIFY analysisChanged)
+public:
+    explicit ImpulseController(AppController* app);
+    QVector<PlotCurve> curves(int kind) const override;
+    bool running() const { return job_ && job_->running(); }
+    double progress() const { return job_ ? job_->progress() : 0.0; }
+    QString stage() const { return job_ ? QString::fromStdString(job_->stage()) : QString(); }
+    QVariantMap analysis() const { return analysisMap_; }
+    QVariantList bandTable() const { return bandTable_; }
+    void tick();
+    engine::SpectrographBlock spectrogramRows(quint64 after, int maxRows) const;
+
+    Q_INVOKABLE QString measure(const QVariantMap& cfg);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE QString importWav(const QUrl& file);
+    Q_INVOKABLE QString exportWav(const QUrl& file);
+    Q_INVOKABLE QString saveAsTrace(const QString& name);
+    Q_INVOKABLE QString loadTrace(const QString& id);
+    Q_INVOKABLE void reanalyze(const QVariantMap& options);
+    Q_INVOKABLE QVariantMap spectrogramInfo() const;
+    Q_INVOKABLE QString exportTable(const QUrl& file);
+
+signals:
+    void stateChanged();
+    void analysisChanged();
+
+private:
+    void setIr(std::vector<double> ir, double fs, std::size_t zero, QString name, QString description);
+    AppController* app_;
+    std::unique_ptr<engine::IrMeasurement> job_;
+    bool wasRunning_ = false;
+    std::vector<double> ir_;
+    double fs_ = 0.0;
+    std::size_t zero_ = 0;
+    QString name_, description_;
+    dsp::IrAnalysisConfig cfg_;
+    dsp::IrAnalysis analysis_;
+    QVariantMap analysisMap_;
+    QVariantList bandTable_;
+    QString histogramParameter_ = "T30";
+    double fdwCycles_ = 6.0;
+    bool fdw_ = false;
+    dsp::Spectrogram spectrogram_;
+    quint64 generation_ = 0;
+};
+
+// ------------------------------------------------------------------------------------------------
+class RemoteController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(int port READ port NOTIFY stateChanged)
+    Q_PROPERTY(bool lanAccess READ lanAccess NOTIFY stateChanged)
+    Q_PROPERTY(QString token READ token NOTIFY stateChanged)
+    Q_PROPERTY(QStringList urls READ urls NOTIFY stateChanged)
+    Q_PROPERTY(int clients READ clients NOTIFY stateChanged)
+public:
+    explicit RemoteController(AppController* app);
+    ~RemoteController() override;
+    bool running() const { return tcp_ != nullptr; }
+    int port() const { return port_; }
+    bool lanAccess() const { return lan_; }
+    QString token() const { return token_; }
+    QStringList urls() const;
+    int clients() const { return static_cast<int>(sockets_.size()); }
+    void tick();
+
+    Q_INVOKABLE QString start(int port, bool lanAccess, bool requireToken);
+    Q_INVOKABLE void stop();
+
+signals:
+    void stateChanged();
+
+private:
+    QByteArray statusJson() const;
+    bool authorized(const QHttpServerRequest& r) const;
+    AppController* app_;
+    std::unique_ptr<QHttpServer> server_;
+    QTcpServer* tcp_ = nullptr;
+    std::vector<QWebSocket*> sockets_;
+    int port_ = 8765;
+    bool lan_ = false;
+    QString token_;
+    bool requireToken_ = false;
+};
+
+// ------------------------------------------------------------------------------------------------
+class AppController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString sessionName READ sessionName NOTIFY sessionChanged)
+    Q_PROPERTY(QString sessionPath READ sessionPath NOTIFY sessionChanged)
+    Q_PROPERTY(bool recoveryAvailable READ recoveryAvailable NOTIFY sessionChanged)
+    Q_PROPERTY(double sampleRate READ sampleRate NOTIFY statusChanged)
+    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList channels READ channels NOTIFY channelsChanged)
+    Q_PROPERTY(QVariantList streams READ streams NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList events READ events NOTIFY eventsChanged)
+    Q_PROPERTY(bool emergencyStopped READ emergencyStopped NOTIFY statusChanged)
+    Q_PROPERTY(QString fftBackend READ fftBackend NOTIFY settingsChanged)
+    Q_PROPERTY(double speedOfSound MEMBER speedOfSound_ NOTIFY settingsChanged)
+    Q_PROPERTY(QObject* rta READ rta CONSTANT)
+    Q_PROPERTY(QObject* tf READ tf CONSTANT)
+    Q_PROPERTY(QObject* spl READ spl CONSTANT)
+    Q_PROPERTY(QObject* gen READ gen CONSTANT)
+    Q_PROPERTY(QObject* ir READ ir CONSTANT)
+    Q_PROPERTY(QObject* traces READ traces CONSTANT)
+    Q_PROPERTY(QObject* remote READ remote CONSTANT)
+    Q_PROPERTY(QVariantMap automation READ automation NOTIFY automationChanged)
+
+public:
+    explicit AppController(QObject* parent = nullptr);
+    ~AppController() override;
+
+    engine::AudioEngine& engine() { return *engine_; }
+    data::DataLibrary& library() { return *library_; }
+    data::SplLogger& splLogger() { return *logger_; }
+    TraceController* tracesController() { return traces_.get(); }
+    RtaController* rtaController() { return rta_.get(); }
+    TransferController* tfController() { return tf_.get(); }
+    SplController* splController() { return spl_.get(); }
+    GeneratorController* genController() { return gen_.get(); }
+
+    QObject* rta() const { return rta_.get(); }
+    QObject* tf() const { return tf_.get(); }
+    QObject* spl() const { return spl_.get(); }
+    QObject* gen() const { return gen_.get(); }
+    QObject* ir() const { return ir_.get(); }
+    QObject* traces() const { return traces_.get(); }
+    QObject* remote() const { return remote_.get(); }
+
+    QString sessionName() const { return QString::fromStdString(session_.name); }
+    QString sessionPath() const { return sessionPath_; }
+    bool recoveryAvailable() const { return recoveryAvailable_; }
+    double sampleRate() const { return engine_->sampleRate(); }
+    QVariantMap status() const { return status_; }
+    QVariantList channels() const { return channels_; }
+    QVariantList streams() const { return streams_; }
+    QVariantList events() const { return events_; }
+    bool emergencyStopped() const { return engine_->emergencyStopped(); }
+    QString fftBackend() const;
+    QString channelLabel(engine::ChannelId id) const;
+    QString channelKey(engine::ChannelId id) const;
+    engine::ChannelId channelByKey(const QString& key) const;
+    void logEvent(const QString& kind, const QString& text);
+    QColor nextColor();
+
+    // Session
+    Q_INVOKABLE void newSession();
+    Q_INVOKABLE QString openSession(const QUrl& folder);
+    Q_INVOKABLE QString saveSession();
+    Q_INVOKABLE QString saveSessionAs(const QUrl& folder);
+    Q_INVOKABLE QString recover();
+    Q_INVOKABLE void discardRecovery();
+    Q_INVOKABLE void setSessionName(const QString& name);
+    Q_INVOKABLE QVariantList librarySearch(const QString& text, const QString& kind) const;
+
+    // Devices
+    Q_INVOKABLE QVariantList devices(bool detailed);
+    Q_INVOKABLE QString openInput(const QString& id, double rate, int buffer, bool exclusive, bool allowResampling);
+    Q_INVOKABLE void closeInput(const QString& id);
+    Q_INVOKABLE QString openOutput(const QString& id, double rate, int buffer, bool exclusive, bool allowResampling);
+    Q_INVOKABLE void closeOutput(const QString& id);
+    Q_INVOKABLE QString setSampleRate(double rate);
+    Q_INVOKABLE QVariantList outputDevicesOpen() const;
+    Q_INVOKABLE QVariantMap meter(int channel) const;
+    Q_INVOKABLE void renameChannel(int channel, const QString& name);
+    Q_INVOKABLE void resetClips();
+
+    // Calibration
+    Q_INVOKABLE QVariantMap measureLevel(int channel, double seconds);
+    Q_INVOKABLE QString applyCalibrator(int channel, double referenceDb, double referenceHz, double measuredDbfs, const QVariantMap& info);
+    Q_INVOKABLE QString applySensitivity(int channel, double mvPerPa, double fullScaleDbu, double gainDb, const QVariantMap& info);
+    Q_INVOKABLE QString applyManual(int channel, double offsetDb, const QVariantMap& info);
+    Q_INVOKABLE void clearCalibration(int channel);
+    Q_INVOKABLE QVariantMap verifyCalibration(int channel, double referenceDb, double seconds, double toleranceDb);
+    Q_INVOKABLE QVariantList calibrationHistory(int channel) const;
+
+    // Settings / safety
+    Q_INVOKABLE void emergencyStop();
+    Q_INVOKABLE bool setFftBackend(const QString& name);
+    Q_INVOKABLE QStringList fftBackends() const;
+    Q_INVOKABLE void clearEvents();
+
+    // Automation and timers
+    QVariantMap automation() const { return automation_; }
+    Q_INVOKABLE QString startAutoCapture(int intervalSeconds, int count, bool rta, bool tf);
+    Q_INVOKABLE void stopAutoCapture();
+    Q_INVOKABLE QString scheduleSplLog(const QString& name, double startInMinutes, double durationMinutes);
+    Q_INVOKABLE void cancelSplSchedule();
+
+    // For screenshots / automation
+    Q_INVOKABLE QString version() const { return "0.1.0"; }
+
+signals:
+    void automationChanged();
+    void sessionChanged();
+    void statusChanged();
+    void channelsChanged();
+    void eventsChanged();
+    void settingsChanged();
+    void tick();
+
+private:
+    void onTick();
+    void refreshChannels();
+    data::SessionDocument collectSession() const;
+    QString applySession(const data::SessionDocument& s);
+
+    std::unique_ptr<engine::AudioEngine> engine_;
+    std::unique_ptr<data::DataLibrary> library_;
+    std::unique_ptr<data::SplLogger> logger_;
+    std::unique_ptr<data::RecoveryManager> recovery_;
+    std::unique_ptr<TraceController> traces_;
+    std::unique_ptr<RtaController> rta_;
+    std::unique_ptr<TransferController> tf_;
+    std::unique_ptr<SplController> spl_;
+    std::unique_ptr<GeneratorController> gen_;
+    std::unique_ptr<ImpulseController> ir_;
+    std::unique_ptr<RemoteController> remote_;
+    QTimer timer_;
+    int tickCount_ = 0;
+    data::SessionDocument session_;
+    QString sessionPath_;
+    bool recoveryAvailable_ = false;
+    QVariantMap status_;
+    QVariantList channels_, streams_, events_;
+    std::mutex eventMutex_;
+    std::vector<std::pair<QString, QString>> pendingEvents_;
+    double speedOfSound_ = 343.2;
+    int colorIndex_ = 0;
+    void runAutomation();
+    struct AutoCapture {
+        bool active = false, rta = true, tf = true;
+        int interval = 60, remaining = 0, done = 0;  // remaining < 0: unlimited
+        double next = 0.0;
+    } autoCapture_;
+    struct SplSchedule {
+        bool active = false, started = false;
+        QString name;
+        double startAt = 0.0, stopAt = 0.0;  // engine time (s); stopAt 0 = until cancelled
+    } splSchedule_;
+    QVariantMap automation_;
+};
+
+}  // namespace aether::app

@@ -1,0 +1,200 @@
+# DSP reference
+
+Definitions of every calculation in `aether_dsp`, the conventions they share, and their known limitations.
+Unit tests in `tests/` check each item against analytic results (see the test names in brackets).
+
+## Conventions
+
+- **Level scale (AES17)**: a full-scale sine (peak 1.0) reads **0 dBFS**. RMS levels are
+  `10·log10(mean square / 0.5)`; peak levels are `20·log10(|x|max) + 3.01 dB`, so a sine's peak level sits 3.01 dB
+  above its RMS level. Calibrated levels are `dB SPL = dBFS + offset`.
+- **FFT**: forward unnormalised, `X[k] = Σ x[n]·e^(−j2πkn/N)`; inverse normalised by `1/N`. Backends: KissFFT
+  (double, default) and a radix-2 reference implementation; the tests require both to agree to `1e-12·N·max|X|`
+  [fft].
+- **Power spectrum (Parseval)**: `P[k] = c_k·|X[k]|² / (N·Σw²)`, `c_k = 1` at DC and Nyquist, 2 elsewhere. `Σ P[k]`
+  equals the mean square of the signal for noise and for tones, so band powers and broadband levels are sums [spectrum].
+- **Line (narrow-band) display**: `P[k]·ENBW`, ENBW = `N·Σw²/(Σw)²` bins, so a stationary sine reads its true level
+  when it falls on a bin. Off-bin tones lose up to the window's scalloping loss (Hann −1.42 dB, flat-top < 0.02 dB).
+
+## Windows
+
+Periodic (DFT-even) Hann, Hamming, Blackman, Blackman-Harris (4-term, −92 dB), Nuttall, flat-top (5-term), Kaiser
+(β, default 9), Tukey (α, default 0.25), Bartlett, rectangular. ENBW and coherent gain match published values
+(Hann 1.5 bins, Blackman-Harris 2.0044 bins) [window].
+
+## Fractional-octave bands
+
+IEC 61260-1 base-ten system: `G = 10^(3/10)`; mid-band `1000·G^(x/b)` for odd `b`, `1000·G^((2x+1)/(2b))` for even
+`b` (so 1 kHz is a band edge for 1/6, 1/12, 1/24, 1/48); edges `f_m·G^(∓1/(2b))`. Nominal labels use the R10
+series for 1/1 and 1/3 octaves and three significant figures otherwise. Ranges are given in nominal frequencies.
+
+Banding from an FFT treats bin `k` as covering `[(k−½)Δf, (k+½)Δf)` and adds each bin's power weighted by its
+fractional overlap with the band — total power is preserved. A band narrower than two bins is flagged
+*under-resolved*: the FFT cannot resolve it and the value is an interpolation. Use a larger FFT for low bands.
+
+## Frequency weighting (IEC 61672-1)
+
+Analytic curves from the standard's pole frequencies (20.598997, 107.65265, 737.86223, 12194.217 Hz), normalised to
+0 dB at 1 kHz; they reproduce the standard's table to ±0.05 dB [weighting].
+
+The time-domain filters (used for Fast/Slow, peak and Leq) are bilinear designs. f1–f3 are pre-warped at their own
+frequencies; the f4 low-pass pair is scaled so the digital magnitude equals the analog one at 8 kHz (or 0.2·fs).
+Measured error at 44.1/48/96 kHz: < 0.1 dB up to 2 kHz, < 0.3 dB to 8 kHz, within IEC 61672-1 class 1 acceptance
+limits at 10, 12.5 and 16 kHz. Above ~16 kHz at 44.1/48 kHz the digital filters fall faster than the analog curve.
+
+Custom weighting / target curves are `(frequency, dB)` points interpolated linearly in dB against log frequency
+and held flat outside their range.
+
+## Averaging
+
+Time averaging of spectra (`SpectralAverager`). The averaged quantity determines the meaning: averaging power
+spectra is power (RMS) averaging; averaging cross-spectra is vector averaging.
+
+| Mode | Definition | Notes |
+|---|---|---|
+| None | last frame | |
+| FIFO | mean of the last M frames | M as a count or derived from a time span ("time-based"). When M exceeds the memory budget, frames are summed in groups of `g = ceil(M/S)` (S ≤ 64 slots): the window then spans M to M+g−1 frames. The running sum is recomputed every 4·S pushes to cancel rounding drift. |
+| Exponential | `A_n = a·F_n + (1−a)·A_{n−1}`, `a = 1 − e^(−hop/τ)` | Until `1/a` frames have been seen the cumulative mean is used, so the average starts unbiased instead of ramping up from zero. |
+| Infinite | cumulative mean since reset | |
+
+Averaging several responses at one frequency (stored-trace averaging, spatial averaging, live multi-engine
+averaging) — `averageResponses`:
+
+| Type | Magnitude | Phase | Behaviour |
+|---|---|---|---|
+| Power | `sqrt(mean |H_i|²)` | arg Σ |H_i|²e^{jφ_i} | energy average; dominated by the loudest inputs, fills notches |
+| Linear | `mean |H_i|` | arg Σ |H_i|e^{jφ_i} | |
+| Polar (dB) | `mean(20·log10 |H_i|)` | arg Σ e^{jφ_i} | geometric mean; robust against deep notches at single positions |
+| Complex (vector) | `|mean H_i|` | arg mean H_i | phase differences between inputs reduce the magnitude (deliberately: shows what sums coherently) |
+| Coherence-weighted | dB mean weighted by `w_i = γ²_i/(1−γ²_i)` | arg Σ w_i e^{jφ_i} | `γ²/(1−γ²)` is the inverse relative variance of an H1 estimate; inputs with poor coherence count less. Coherence clamped to [1e-4, 1−1e-4]. |
+
+Spectrum traces have no phase or coherence: only Power, Linear and Polar (dB) apply to them.
+
+## Transfer function
+
+Per frame, reference `x` (system input) and measurement `y` (system output) are windowed (Hann by default) and
+transformed. Averaged auto- and cross-spectra `Gxx = |X|²`, `Gyy = |Y|²`, `Gxy = X*·Y` give
+
+- `H1 = Gxy / Gxx` — unbiased by noise on the measurement channel [transfer: "Coherence reflects measurement noise"];
+- magnitude-squared coherence `γ² = |Gxy|² / (Gxx·Gyy)`; with single-frame "averaging" γ² is 1 by definition, so
+  coherence is only meaningful with averaging (or frequency smoothing).
+
+A pure delay `y(t) = x(t−T)` gives `H = e^(−j2πfT)`: negative phase slope, group delay `+T`. Delay compensation
+delays the reference: the integer part is applied in the time domain (frames stay aligned), the fractional rest
+as a phase rotation `e^(+j2πfτ)`. Changing the integer delay resets the averages (frames with different alignment
+must not be mixed). Polarity inversion multiplies H by −1.
+
+**Polar TF averaging** averages per-frame `20·log10|Y_i/X_i|` and the unit phasor of `X_i*·Y_i` separately;
+coherence is always computed from the vector-averaged spectra.
+
+**Smoothing** (`FractionalOctaveSmoother`, 1/48 … 1/1 octave) averages over `[f·2^(−1/2b), f·2^(1/2b)]` with
+cell-overlap weights via prefix sums (O(N)). It is applied to `Gxx`, `Gyy` and `Gxy` (real and imaginary parts)
+**after** delay rotation, then H and γ² are formed — so the smoothed magnitude, phase and coherence stay
+consistent and smoothing does not bias the phase of a delayed response.
+
+**Group delay** is `−dφ/dω` from `arg(H[i+1]·conj(H[i−1]))` on the actual frequency grid (insensitive to phase
+wrapping). Per-bin values are noisy; read group delay from smoothed data.
+
+**Multi-time-window (MTW)**: FFT sizes from ≈0.68 s (32768 at 48 kHz, scaled with fs) halving down to 128 samples.
+Window k is used from the previous crossover up to `f = 30·fs/N_{k+1}`, so the relative bin spacing is ≤ 1/30
+(≈1/21 octave) at every crossover and finer above. All windows average over the same time span (the FIFO length
+is given in frames of the longest window). Frames are aligned to multiples of each window's hop on the absolute
+sample index, so engines with identical settings process identical frames (synchronised engines).
+
+**Live impulse response**: `h = IFFT(Gxy / (Gxx + ε))` from the longest window, `ε = 1e-9·mean(Gxx)` to regularise
+bins without reference energy; t = 0 at index N/2.
+
+## Delay finder
+
+`h = IFFT(W(f)·Gxy/Gxx)` from one long frame (zero-padded to 2× so the correlation is linear, Tukey taper), with
+`Gxx` lightly smoothed (±4 bins) and band weight `W` = 1 inside `[fLow, fHigh]` with raised-cosine tapers one
+octave outside. Dividing by the reference spectrum whitens the estimate, giving a sharp peak with pink noise or
+programme. Sub-sample position by parabolic interpolation of |h|; a negative peak reports inverted polarity.
+
+Confidence = `clamp((PNR−12)/18, 0, 1) · clamp(SR/6, 0, 1)`, where PNR is the peak relative to the RMS of the
+estimate outside ±max(2 ms, 1/fLow) of the peak, and SR is the peak relative to the strongest competing peak
+(both dB). Strong early reflections (SR < 6 dB) are reported as ambiguous. *Tracking* repeats the estimate; it is
+*stable* when the last N confident (≥ 0.5) estimates agree within a tolerance, and can stop automatically.
+
+## Impulse-response analysis (ISO 3382-1/-2 as reference)
+
+- **Onset**: first sample at −20 dB re the peak of `h²`.
+- **Band filtering**: Butterworth band-pass from a 3rd-order prototype (6th order). Decay parameters use
+  time-reversed filtering (filter ringing does not lengthen short decays); energy ratios and STI use zero-phase
+  (forward-backward) filtering, so the direct sound stays at its arrival time.
+- **Lundeby** (noise floor and truncation): 10 ms envelope, noise from the last 10 %, regression from the peak to
+  noise + 10 dB, crosspoint; then up to 10 iterations with 5 intervals per 10 dB of decay, noise re-estimated from
+  10 dB below the crosspoint, regression from −5 dB to noise + 10 dB (+5 dB when the range is short). The energy
+  of the modelled exponential tail beyond the crosspoint is added back (compensation).
+- **Schroeder**: `EDC(t) = Σ_{τ≥t}^{t_c} h²(τ) + C`, in dB re its start.
+- **EDT** (0…−10 dB), **T20** (−5…−25), **T30** (−5…−35): least squares on the EDC, `T = −60 / slope`; a fit is
+  invalid when the EDC does not reach the lower limit before truncation. RT60 is reported from T30, else T20.
+  Curvature `100·(T30/T20 − 1)` %, regression `|r|`.
+- **C35/C50/C80/Cte, D50, Ts** from the zero-phase band energy with the noise floor subtracted and the tail
+  compensation added to the late part.
+- **ETC**: squared Hilbert envelope (analytic signal via FFT).
+- **Reflections**: local maxima of the ETC (±0.5 ms) after the direct sound above a threshold (default −30 dB re
+  direct); level re direct, time after direct, path difference `c·Δt`.
+- **Propagation delay / distance**: peak time re the IR time origin × speed of sound (default 343.2 m/s, set from
+  temperature on the Settings page). Single-channel methods include the playback/recording latency.
+- **Frequency-dependent window (FDW)**: at each frequency the IR is windowed to `cycles/f` seconds after the
+  arrival (0.5 ms raised-cosine lead-in, half-Hann fade over the second half) and evaluated with a single-bin DFT.
+  This is AETHER's interpretation of an "L-IFFT-style" frequency/time analysis.
+- Verified on synthetic exponential decays: EDT/T20/T30 within 3–5 %, C50/C80 within 0.4 dB, D50 within 0.03,
+  Ts within 5 %, truncation with a −50 dB noise floor within 25 % [ir].
+
+## Speech intelligibility (IEC 60268-16 Ed. 4/5 as reference)
+
+Indirect method from the octave-band IRs (125 Hz – 8 kHz, zero-phase filtered, truncated at the Lundeby point, noise
+floor subtracted): `m(F) = |Σ e(t)·e^(−j2πFt)| / Σ e(t)` at the 14 modulation frequencies 0.63…12.5 Hz.
+
+Optional corrections when absolute levels are known (speech spectrum from the A-weighted speech level with the
+standard's male spectrum, noise octave levels measured or entered):
+`m' = m · I_s / (I_s + I_n + I_am + I_rt)` with auditory masking `I_am = I_{k−1}·10^(amf/10)` from the total level of
+the band below (amf = 0.5L−65 for L<63; 1.8L−146.9 for 63≤L<67; 0.5L−59.8 for 67≤L<100; −10 above) and the
+absolute reception threshold (46, 27, 12, 6.5, 7.5, 8, 12 dB SPL).
+
+`SNR_eff = 10·log10(m/(1−m))` clipped to ±15 dB, `TI = (SNR_eff+15)/30`, MTI = mean TI per band,
+`STI = Σ α_k MTI_k − Σ β_k sqrt(MTI_k·MTI_{k+1})` with male weights α = (0.085, 0.127, 0.230, 0.233, 0.309,
+0.224, 0.173), β = (0.085, 0.078, 0.065, 0.011, 0.047, 0.095). STIPA uses two modulation frequencies per band.
+`CIS = 1 + log10(STI)`; ALcons from the Farrel Becker relation `170.5405·e^(−5.419·STI)` %. Verified against the
+analytic MTF of exponential decays to ±0.02 STI [sti].
+
+Limitation: the direct (signal-based) STIPA method with the modulated test signal is not implemented.
+
+## Sound level meter (IEC 61672-1 as reference)
+
+Per sample: A, C (biquad cascades) and Z; exponential time weighting `y += (x² − y)·(1−e^(−1/(τ·fs)))`, F: τ = 125 ms,
+S: τ = 1 s (decay rates 34.7 and 4.34 dB/s are tested). Peaks are sample peaks of the weighted signals.
+Leq over a sliding window of 1 s … 24 h (per-second energy ring) and cumulative since reset; L10/L50/L90 from a
+0.1 dB histogram of LAF sampled every 100 ms; C−A = LCeq − LAeq; octave-band Leq 31.5 Hz – 16 kHz with the
+band-pass filters above.
+
+Noise dose (per completed second): OSHA — criterion 90 dBA, 5 dB exchange, slow A level, threshold 80 dB:
+`D += t / (8 h / 2^((L−90)/5))`, `TWA = 16.61·log10(D/100) + 90`. NIOSH — 85 dBA, 3 dB exchange, LAeq,1s,
+threshold 80 dB, `TWA = 10·log10(D/100) + 85`. Projected 8-h dose after one minute of data.
+
+## Signal generator
+
+- Tones: double-precision phase accumulators; level = RMS of the tone in dBFS (peak = 10^(L/20)).
+- Random noise (white, pink, red, custom slope −6…+6 dB/octave): Gaussian (xoshiro256** + Box-Muller) shaped by a
+  parallel bank of one-pole sections (poles one octave apart from 10 Hz, half an octave in the top octaves, two
+  Nyquist-shaping poles) whose residues are fitted by weighted least squares to the target magnitude at the actual
+  sample rate; ±0.35 dB from 40 Hz to 16 kHz (tested at −1.5, −3, −6, +2 dB/oct). RMS normalised analytically from
+  the chain's impulse-response energy.
+- Pseudo-random noise: one period of 2^k samples built in the frequency domain (exact magnitude, random phases),
+  exactly periodic — leakage-free with rectangular windows of the same length.
+- Band-limited pink ("SMPTE-style"): periodic pink noise limited to 22.4 Hz – 22.4 kHz. It follows the band limits
+  used for cinema alignment but is **not** the normative SMPTE ST 2095-1 sequence.
+- Speech-weighted noise: periodic noise with the IEC 60268-16 male long-term speech spectrum (octave levels
+  2.9, 2.9, −0.8, −6.8, −12.8, −18.8, −24.8 dB re LA).
+- Sweeps: linear or exponential (Farina), automatic raised-cosine fades, optional silence gap, one-shot or loop.
+- File playback: WAV/AIFF playlists, resampled offline (Kaiser-windowed sinc, 32 zero crossings) when the file rate
+  differs from the session rate.
+
+## Excitation and deconvolution
+
+Linear deconvolution `h = IFFT(Y·X*/(|X|² + ε(f)))` with ε = −80 dB re max |X|² inside the excitation band and 0 dB
+outside (half-octave transitions). Band-limiting is zero-phase, so low-frequency ringing extends before each
+arrival; a pre-roll keeps it (the IR's t = 0 is then at the pre-roll index). Periodic deconvolution averages whole
+periods synchronously after discarding settling periods.
