@@ -398,17 +398,17 @@ QString SplController::exportLog(qint64 id, const QString& format, const QUrl& f
             p.drawText(chart.left() - 55, yy + 8, QString::number(v));
         }
         auto plot = [&](auto get, QColor col) {
-            QPainterPath path;
+            QPainterPath curve;
             int i = 0;
             for (const auto& e : entries) {
                 if (e.type != "record") continue;
                 const double x = chart.left() + chart.width() * static_cast<double>(i) / (records - 1);
                 const double yy = chart.bottom() - (get(e) - lo) / (hi - lo) * chart.height();
-                if (i++ == 0) path.moveTo(x, yy);
-                else path.lineTo(x, yy);
+                if (i++ == 0) curve.moveTo(x, yy);
+                else curve.lineTo(x, yy);
             }
             p.setPen(QPen(col, 2));
-            p.drawPath(path);
+            p.drawPath(curve);
         };
         plot([](const data::SplLogEntry& e) { return e.lafMax; }, QColor(240, 150, 60));
         plot([](const data::SplLogEntry& e) { return e.laeq; }, QColor(30, 110, 200));

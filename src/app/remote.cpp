@@ -74,7 +74,7 @@ QString RemoteController::start(int port, bool lan, bool requireToken) {
     server_->route("/", QHttpServerRequest::Method::Get, [this, deny](const QHttpServerRequest& r) {
         if (!authorized(r)) return deny();
         QFile f(":/qt/qml/Aether/web/index.html");
-        f.open(QIODevice::ReadOnly);
+        if (!f.open(QIODevice::ReadOnly)) return QHttpServerResponse(QHttpServerResponder::StatusCode::NotFound);
         return QHttpServerResponse("text/html; charset=utf-8", f.readAll());
     });
     server_->route("/api/v1/status", QHttpServerRequest::Method::Get, [this, deny](const QHttpServerRequest& r) {

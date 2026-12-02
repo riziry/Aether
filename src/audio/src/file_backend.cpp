@@ -233,12 +233,32 @@ private:
     }
     bool block(std::size_t frames, const StreamTiming& t) override {
         const std::size_t n = frames * static_cast<std::size_t>(status_.channels);
-        if (!cfg_.realtime)
+        if (!cfg_.realtime) {
             while (cable_->ring.readable() < n && !stopFlag_) std::this_thread::sleep_for(std::chrono::microseconds(200));
+        } else if (!primed_) {
+            // Jitter buffer, as in real loopback drivers: the two sides are paced by separate timers that wake in
+            // bursts, so start consuming only once four blocks are queued. This keeps the latency constant.
+            if (cable_->ring.readable() < 4 * n) {
+                std::fill_n(buf_.begin(), n, 0.0f);
+                sink_->onInput(buf_.data(), frames, status_.channels, t);
+                return true;
+            }
+            primed_ = true;
+        }
+        if (cfg_.realtime && cable_->ring.readable() < n) {
+            // The output side stalled longer than the jitter buffer: deliver this block late rather than inserting
+            // silence, so the sample stream stays continuous. Only a stall beyond 250 ms counts as a dropout.
+            const auto deadline = Clock::now() + std::chrono::milliseconds(250);
+            while (cable_->ring.readable() < n && !stopFlag_ && Clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
         const std::size_t got = cable_->ring.read(buf_.data(), n);
         if (got < n) {
             std::fill(buf_.begin() + static_cast<std::ptrdiff_t>(got), buf_.begin() + static_cast<std::ptrdiff_t>(n), 0.0f);
-            if (cfg_.realtime) ++xruns_;
+            if (cfg_.realtime) {
+                ++xruns_;
+                primed_ = false;  // rebuild the jitter buffer after an underrun
+            }
         }
         sink_->onInput(buf_.data(), frames, status_.channels, t);
         return true;
@@ -246,6 +266,7 @@ private:
     InputSink* sink_;
     std::shared_ptr<FileBackend::Cable> cable_;
     std::vector<float> buf_;
+    bool primed_ = false;
 };
 
 }  // namespace
