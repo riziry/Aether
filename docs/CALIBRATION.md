@@ -25,6 +25,16 @@ recorded with its date, method, microphone, serial number and notes in the data 
 *Verify now* measures the calibrator again and compares the calibrated reading with the reference (pass/fail
 against a tolerance, default ±0.5 dB). The result is logged in the calibration history.
 
+## Persistence and provenance
+
+- **Storage:** calibrations are stored by channel key in sessions and in the workspace copy.
+- **On start:** a normal start restores the last workspace, and with it the calibrations. The event log says so and
+  asks for verification.
+- **On the meter:** every calibrated SPL meter shows the method (calibrator, sensitivity, manual) and the local date
+  and time of its calibration.
+- **Verify before measuring:** a restored offset is only right if the microphone, the preamp gain and the interface
+  are the same as when it was made. Check it with *Verify now* at the start of every job.
+
 ## What calibration does not do
 
 - Without a valid calibration the RTA, SPL meters, logs and remote viewer show **dBFS** and say so; no dose is

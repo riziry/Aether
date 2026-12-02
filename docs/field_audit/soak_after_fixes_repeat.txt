@@ -1,0 +1,92 @@
+AETHER field-audit harness (SIMULATED signals; no physical hardware)
+
+S18 Soak: 10 min, 4 RTA (32K, 75 %) + 4 TF (MTW, FIFO 8, tracking on) + 2 SPL (1 s log intervals) through the virtual cable
+   t=    60 s process CPU 0.59 cores (all threads, last 10 s)
+   t=    60 s load  30.0 % mem  189.1 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 120
+   t=   120 s process CPU 0.54 cores (all threads, last 10 s)
+   t=   120 s load  27.3 % mem  194.7 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 240
+   t=   180 s process CPU 0.62 cores (all threads, last 10 s)
+   t=   180 s load  34.6 % mem  197.8 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 360
+   t=   240 s process CPU 0.64 cores (all threads, last 10 s)
+   t=   240 s load  26.3 % mem  203.5 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 480
+   t=   300 s process CPU 0.60 cores (all threads, last 10 s)
+   t=   300 s load  27.4 % mem  205.2 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 600
+   t=   360 s process CPU 0.60 cores (all threads, last 10 s)
+   t=   360 s load  26.5 % mem  285.5 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 720
+   t=   420 s process CPU 0.64 cores (all threads, last 10 s)
+   t=   420 s load  28.8 % mem  205.2 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 840
+   t=   480 s process CPU 0.54 cores (all threads, last 10 s)
+   t=   480 s load  30.9 % mem  205.2 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 960
+   t=   540 s process CPU 0.64 cores (all threads, last 10 s)
+   t=   540 s load  29.5 % mem  217.8 MB, input overflows 0, output xruns 0, TF median -6.019 dB, delay 1.000 ms, SPL records 1080
+   t=   600 s process CPU 0.54 cores (all threads, last 10 s)
+   t=   600 s load  26.7 % mem  205.3 MB, input overflows 0, output xruns 0, TF median -6.020 dB, delay 1.000 ms, SPL records 1200
+   mean load 28.2 %, max 34.6 %, memory 183.7 -> 205.3 MB
+
+done
+
+System-wide CPU during the run (Win32_PerfFormattedData_Counters_ProcessorInformation, _Total, every 10 s):
+23:51:18 system CPU   6 %  processor performance  98 %  frequency 1781 MHz
+23:51:28 system CPU  31 %  processor performance 107 %  frequency 2176 MHz
+23:51:39 system CPU  36 %  processor performance 156 %  frequency 1898 MHz
+23:51:49 system CPU  21 %  processor performance  83 %  frequency 2180 MHz
+23:51:59 system CPU  18 %  processor performance  96 %  frequency 2180 MHz
+23:52:10 system CPU  27 %  processor performance  93 %  frequency 2066 MHz
+23:52:20 system CPU  12 %  processor performance  99 %  frequency 2011 MHz
+23:52:30 system CPU  25 %  processor performance 104 %  frequency 2056 MHz
+23:52:41 system CPU  14 %  processor performance 150 %  frequency 2004 MHz
+23:52:51 system CPU   8 %  processor performance  75 %  frequency 2070 MHz
+23:53:01 system CPU  49 %  processor performance  96 %  frequency 2111 MHz
+23:53:12 system CPU  48 %  processor performance  88 %  frequency 2118 MHz
+23:53:22 system CPU  34 %  processor performance 116 %  frequency 2286 MHz
+23:53:32 system CPU  50 %  processor performance  92 %  frequency 2001 MHz
+23:53:43 system CPU  49 %  processor performance  99 %  frequency 2056 MHz
+23:53:53 system CPU  54 %  processor performance 123 %  frequency 2224 MHz
+23:54:03 system CPU  40 %  processor performance 110 %  frequency 1891 MHz
+23:54:14 system CPU  35 %  processor performance  76 %  frequency 2173 MHz
+23:54:24 system CPU  35 %  processor performance 192 %  frequency 2400 MHz
+23:54:34 system CPU  16 %  processor performance  93 %  frequency 2111 MHz
+23:54:45 system CPU  16 %  processor performance  83 %  frequency 2341 MHz
+23:54:55 system CPU  21 %  processor performance 111 %  frequency 2224 MHz
+23:55:05 system CPU  34 %  processor performance 100 %  frequency 2056 MHz
+23:55:16 system CPU  14 %  processor performance  83 %  frequency 2176 MHz
+23:55:26 system CPU  19 %  processor performance  72 %  frequency 2059 MHz
+23:55:36 system CPU   8 %  processor performance  85 %  frequency 1781 MHz
+23:55:47 system CPU  13 %  processor performance 145 %  frequency 1898 MHz
+23:55:57 system CPU  28 %  processor performance  85 %  frequency 1946 MHz
+23:56:07 system CPU  29 %  processor performance 137 %  frequency 2173 MHz
+23:56:18 system CPU  30 %  processor performance 101 %  frequency 2231 MHz
+23:56:28 system CPU  21 %  processor performance 160 %  frequency 2121 MHz
+23:56:38 system CPU  18 %  processor performance  85 %  frequency 1953 MHz
+23:56:48 system CPU  15 %  processor performance 136 %  frequency 2063 MHz
+23:56:59 system CPU  25 %  processor performance 150 %  frequency 2063 MHz
+23:57:09 system CPU  28 %  processor performance 104 %  frequency 2235 MHz
+23:57:19 system CPU  20 %  processor performance 114 %  frequency 2290 MHz
+23:57:30 system CPU   2 %  processor performance  75 %  frequency 2235 MHz
+23:57:40 system CPU   9 %  processor performance 105 %  frequency 2004 MHz
+23:57:50 system CPU  21 %  processor performance 147 %  frequency 2004 MHz
+23:58:01 system CPU  26 %  processor performance 141 %  frequency 2063 MHz
+23:58:11 system CPU  13 %  processor performance 117 %  frequency 2121 MHz
+23:58:21 system CPU   4 %  processor performance 129 %  frequency 1953 MHz
+23:58:32 system CPU  11 %  processor performance 119 %  frequency 2011 MHz
+23:58:42 system CPU  14 %  processor performance  81 %  frequency 2008 MHz
+23:58:52 system CPU   9 %  processor performance 165 %  frequency 2235 MHz
+23:59:02 system CPU  10 %  processor performance 155 %  frequency 2066 MHz
+23:59:13 system CPU  14 %  processor performance  89 %  frequency 2059 MHz
+23:59:23 system CPU  17 %  processor performance 108 %  frequency 1839 MHz
+23:59:33 system CPU  10 %  processor performance 118 %  frequency 2066 MHz
+23:59:44 system CPU  12 %  processor performance 139 %  frequency 2121 MHz
+23:59:54 system CPU  22 %  processor performance 137 %  frequency 1953 MHz
+00:00:04 system CPU  36 %  processor performance  85 %  frequency 2114 MHz
+00:00:15 system CPU  21 %  processor performance 107 %  frequency 1898 MHz
+00:00:25 system CPU  11 %  processor performance 111 %  frequency 1953 MHz
+00:00:35 system CPU  16 %  processor performance 140 %  frequency 2008 MHz
+00:00:46 system CPU  24 %  processor performance 156 %  frequency 2121 MHz
+00:00:56 system CPU  24 %  processor performance 130 %  frequency 2066 MHz
+00:01:06 system CPU  19 %  processor performance 101 %  frequency 2008 MHz
+00:01:16 system CPU  13 %  processor performance  81 %  frequency 2176 MHz
+00:01:27 system CPU   4 %  processor performance  48 %  frequency 2118 MHz
+00:01:37 system CPU   7 %  processor performance 117 %  frequency 1949 MHz
+00:01:47 system CPU   4 %  processor performance  66 %  frequency 2121 MHz
+00:01:58 system CPU   3 %  processor performance  48 %  frequency 2118 MHz
+00:02:08 system CPU   5 %  processor performance  86 %  frequency 2118 MHz

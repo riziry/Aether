@@ -7,6 +7,9 @@ This report is written from the point of view of a live-sound and system enginee
 tool can be trusted at a gig, in a commissioning job or for a noise-compliance log. It separates what was measured
 from what was simulated, read in the code, or not tested at all.
 
+Parts A–H describe AETHER as it was **before** the fixes. The [Fix verification](#fix-verification) section at the
+end records what was changed and how each change was retested.
+
 ## How to read this report
 
 | Tag | Meaning |
@@ -497,6 +500,7 @@ percent between runs; these are from the recorded run.
 | 14a | P2 | AUD-15/16 partial settings updates | Absent keys keep their value in all settings loaders | data | XS | Correct settings | Regression test passes; routes, mode and averaging type survive single-key updates | — |
 | 15 | P2 | D-1 alignment toolkit | Trace offsets, predicted sum, phase difference | app, DSP | L | Alignment speed | Sub/main delay chosen from two captures | 11 |
 | 16 | P3 | D-2 remote staleness | Age/flags in REST and WebSocket data | app | S | Remote trust | Viewer shows STALE | 3 |
+| 17 | P3 | Cost of continuous delay tracking (found in the post-fix soak): 2^19-point search per engine per second | Shorter search blocks (2^16–2^17) while tracking a known delay | engine | S | Capacity on slow laptops | Four tracking engines below 0.1 cores of worker CPU; same tracking accuracy (S19, engine tests) | — |
 
 ---
 
@@ -544,8 +548,25 @@ Retested on 2 December 2026, after the fixes, with the same harness scenarios. T
 | AUD-15/16 | Absent keys keep their values in the TF, generator and device-config loaders | Polar, routes, MultiMono, share mode and format survive single-key updates | AUD-15/16 | **Fixed** [UNIT] |
 
 **Performance after the fixes [SIM-E]:** analysis-thread load in Part G's configurations is now 0.2 / 4.0 / 7.7 / 1.7
-/ 14.9 / 29.3 / 43.0 / 44.5 %, with no overflows. The 10-minute soak is summarised in
-[field_audit/soak_after_fixes.txt](field_audit/soak_after_fixes.txt).
+/ 14.9 / 29.3 / 43.0 / 44.5 %, with no overflows.
+
+10-minute soaks after the fixes, same configuration as before:
+- **Stability (both runs):** 0 input overflows and 0 output xruns; TF result −6.019 to −6.022 dB; delay locked at
+  1.000 ms; 1200 of 1200 log records.
+- **First run** ([soak_after_fixes.txt](field_audit/soak_after_fixes.txt)): the load was 21–29 % for four minutes,
+  then rose to 70–75 % from about 19:42 to the end.
+  - **Timing:** the rise started a minute after a git commit was made on the same machine (19:41) and lasted to the
+    end, with memory swinging between 210 and 260 MB.
+- **Repeat** ([soak_after_fixes_repeat.txt](field_audit/soak_after_fixes_repeat.txt)), run with CPU logging:
+  - **Load:** steady at 26–35 % (mean 28.2 %), against 43 % before the fixes.
+  - **Process CPU:** constant at 0.54–0.64 cores for all threads.
+  - **Memory:** 184 → 205 MB, with one transient sample of 286 MB.
+  - **Machine:** other activity put system-wide CPU between 2 and 54 % during the run.
+- **Conclusion:** the rise in the first run is attributed to outside load on the machine, not to AETHER. This is not
+  proven, because that run had no CPU logging.
+- **Observation (not a defect):** continuous delay tracking runs a 2^19-point delay search per engine per second.
+  With four tracking engines that is roughly 0.3 cores of worker threads and transient memory of up to about 80 MB.
+  A shorter search block for tracking would cut both.
 
 **Readiness after the fixes:**
 

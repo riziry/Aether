@@ -678,6 +678,16 @@ int main(int argc, char** argv) {
             K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
             return static_cast<double>(pmc.WorkingSetSize) / 1048576.0;
         };
+        // CPU seconds used by this process (all threads); compared with wall time it separates "more work" from
+        // "same work on a slower or busier machine" when the analysis-thread load changes.
+        auto cpuSeconds = [] {
+            FILETIME c, e, k, u;
+            GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+            auto s = [](const FILETIME& f) { return static_cast<double>((static_cast<std::uint64_t>(f.dwHighDateTime) << 32) | f.dwLowDateTime) * 1e-7; };
+            return s(k) + s(u);
+        };
+        double cpuPrev = cpuSeconds();
+        auto wallPrev = Clock::now();
         const auto start = Clock::now();
         double loadSum = 0, loadMax = 0;
         int samples = 0;
@@ -690,7 +700,13 @@ int main(int argc, char** argv) {
             loadMax = std::max(loadMax, st.analysisLoad);
             ++samples;
             if (m == 0) mem0 = memMb();
+            const double cpuNow = cpuSeconds();
+            const auto wallNow = Clock::now();
+            const double procCpu = (cpuNow - cpuPrev) / std::chrono::duration<double>(wallNow - wallPrev).count();  // cores busy
+            cpuPrev = cpuNow;
+            wallPrev = wallNow;
             if (static_cast<int>(el) % 60 < 10) {
+                out(std::format("   t={:6.0f} s process CPU {:.2f} cores (all threads, last 10 s)\n", el, procCpu));
                 const auto r = tfs.front()->result();
                 double med = 0;
                 if (r) {

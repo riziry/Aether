@@ -5,3 +5,12 @@ S18 Soak: 10 min, 4 RTA (32K, 75 %) + 4 TF (MTW, FIFO 8, tracking on) + 2 SPL (1
    t=   120 s load  28.1 % mem  195.0 MB, input overflows 0, output xruns 0, TF median -6.019 dB, delay 1.000 ms, SPL records 240
    t=   180 s load  28.7 % mem  201.1 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 360
    t=   240 s load  21.4 % mem  206.7 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 480
+   t=   300 s load  38.5 % mem  208.4 MB, input overflows 0, output xruns 0, TF median -6.022 dB, delay 1.000 ms, SPL records 600
+   t=   360 s load  71.6 % mem  234.1 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 720
+   t=   420 s load  70.4 % mem  260.5 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 840
+   t=   480 s load  75.6 % mem  253.6 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 960
+   t=   540 s load  74.8 % mem  210.4 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1080
+   t=   600 s load  74.5 % mem  252.5 MB, input overflows 0, output xruns 0, TF median -6.021 dB, delay 1.000 ms, SPL records 1200
+   mean load 52.4 %, max 77.8 %, memory 183.6 -> 252.5 MB
+
+done
