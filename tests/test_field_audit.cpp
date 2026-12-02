@@ -492,6 +492,33 @@ TEST_CASE("AUD-03 reference loss is flagged and does not corrupt the average", "
     }
 }
 
+TEST_CASE("AUD-24 RTA THD+N of a clean tone is not limited by the display window", "[engine][audit]") {
+    // A -20 dBFS sine half a bin off-centre (16K FFT at 48 kHz), analysed on the cable's input 1 with the default
+    // Hann window. The tone is digitally clean, so THD and THD+N must read near zero.
+    FaultRig rig;
+    auto gs = rig.eng->generatorSettings(rig.generator).value();
+    gs.signal.type = dsp::SignalType::Sine;
+    gs.signal.frequency = 341.5 * kFs / 16384.0;  // 1000.49 Hz
+    gs.signal.levelDbfs = -20.0;
+    std::string err;
+    REQUIRE(rig.eng->updateGenerator(rig.generator, gs, &err));
+    waitSeconds(0.8);  // the rig started with pink noise: keep it out of the analyser's first frames
+    engine::SpectrumConfig sc;
+    sc.channel = rig.ref;
+    sc.fftSize = 16384;
+    sc.window = dsp::WindowType::Hann;
+    sc.harmonicAnalysis = true;
+    auto rta = rig.eng->addSpectrumEngine("RTA", sc);
+    waitSeconds(3.0);
+    auto r = rta->result();
+    REQUIRE(r);
+    REQUIRE(r->harmonics.valid);
+    CHECK(r->harmonics.fundamentalHz == Approx(gs.signal.frequency).margin(0.5));
+    CHECK(dsp::meanSquareToDbfs(r->harmonics.fundamentalPower) + r->offsetDb == Approx(-20.0).margin(0.05));  // tone level
+    CHECK(r->harmonics.thdPercent() < 0.01);
+    CHECK(r->harmonics.thdnPercent() < 0.05);  // the Hann display spectrum alone gives about 2.2 %
+}
+
 TEST_CASE("AUD-04/05 input loss: stale readings and an explicit gap in the SPL log", "[engine][audit]") {
     FaultRig rig;
     engine::SplMeterConfig sc;

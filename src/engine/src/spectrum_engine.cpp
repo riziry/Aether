@@ -65,6 +65,15 @@ void SpectrumEngine::rebuild(double fs) {
     avg_.configure(nb, cfg_.averaging, fifo, dsp::exponentialAlpha(hopSec, cfg_.averageSeconds));
     frame_.assign(nb, 0.0);
     avgOut_.assign(nb, 0.0);
+    harmSpec_.reset();
+    harmFrame_.clear();
+    harmOut_.clear();
+    if (cfg_.harmonicAnalysis && cfg_.window != dsp::WindowType::BlackmanHarris) {
+        harmSpec_ = std::make_unique<dsp::FrameSpectrum>(n, dsp::WindowType::BlackmanHarris);
+        harmAvg_.configure(nb, cfg_.averaging, fifo, dsp::exponentialAlpha(hopSec, cfg_.averageSeconds));
+        harmFrame_.assign(nb, 0.0);
+        harmOut_.assign(nb, 0.0);
+    }
     samples_.assign(n, 0.0f);
     peak_.clear();
     weight_.assign(nb, 1.0);
@@ -120,6 +129,7 @@ void SpectrumEngine::process(const ProcessContext& ctx) {
     if (rebuildNeeded || fs != fs_ || !spec_) rebuild(fs);
     if (takeReset()) {
         avg_.reset();
+        if (harmSpec_) harmAvg_.reset();
         peak_.clear();
     }
     if (clearPeak_.exchange(false)) peak_.clear();
@@ -139,6 +149,10 @@ void SpectrumEngine::process(const ProcessContext& ctx) {
         if (!h->read(start, n, samples_.data())) continue;
         spec_->power(samples_.data(), frame_.data());
         avg_.add(frame_);
+        if (harmSpec_) {
+            harmSpec_->power(samples_.data(), harmFrame_.data());
+            harmAvg_.add(harmFrame_);
+        }
         ++done;
         // spectrograph row from the unaveraged frame (time resolution), at most one row per 20 ms
         const double t = static_cast<double>(start + static_cast<std::int64_t>(n)) / fs;
@@ -218,7 +232,14 @@ void SpectrumEngine::publish(const ProcessContext& ctx) {
             r->bandUnderResolved.push_back(agg_.underResolved(b) ? 1 : 0);
         }
     }
-    if (cfg_.harmonicAnalysis) r->harmonics = dsp::analyzeHarmonics(avgOut_, fs_, cfg_.window, cfg_.fundamentalHz);
+    if (cfg_.harmonicAnalysis) {
+        if (harmSpec_) {
+            harmAvg_.average(harmOut_);
+            r->harmonics = dsp::analyzeHarmonics(harmOut_, fs_, dsp::WindowType::BlackmanHarris, cfg_.fundamentalHz);
+        } else {
+            r->harmonics = dsp::analyzeHarmonics(avgOut_, fs_, cfg_.window, cfg_.fundamentalHz);
+        }
+    }
     slot_.publish(std::move(r));
 }
 

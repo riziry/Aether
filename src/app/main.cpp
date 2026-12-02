@@ -86,7 +86,7 @@ TestCable addTestCable(app::AppController& c) {
 // arriving 8 ms later) captured the way an engineer would - each with its own delay compensation - then aligned.
 // Like a real H1 capture with 16 averages, each sees an output noise floor 48 dB below its passband: where the
 // source has no output the estimate is averaged-down noise (random phase) and coherence falls to about 1/16.
-void demoAlignment(app::AppController& c) {
+void demoAlignment(app::AppController& c, bool difference) {
     const double fs = 48000.0;
     auto lp = dsp::butterworthLowpass(2, 90.0, fs), hp = dsp::butterworthHighpass(2, 90.0, fs);
     dsp::Random noise(2026);
@@ -123,7 +123,7 @@ void demoAlignment(app::AppController& c) {
     const auto r = c.tracesController()->align(main, sub, 64.0, 127.0, 20.0, true);
     c.logEvent("Align", r.value("text").toString());
     if (r.value("ok").toBool()) c.tracesController()->setAlignment(sub, r.value("delayMs").toDouble(), 0.0, r.value("invert").toBool());
-    c.tracesController()->combine(main, sub, false);
+    c.tracesController()->combine(main, sub, difference);
 }
 
 }  // namespace
@@ -159,11 +159,16 @@ int main(int argc, char** argv) {
     QCommandLineOption alignOpt("demo-align", "Load a synthetic main and sub trace and align them (testing aid).");
     QCommandLineOption logOpt("demo-log", "With --demo-script: record a short SPL log, then open it in the stored-log viewer (testing aid).");
     QCommandLineOption unwrapOpt("demo-unwrap", "Show transfer-function phase unwrapped (testing aid).");
+    QCommandLineOption diffOpt("demo-diff", "With --demo-align: add the difference A/B trace instead of the predicted sum (testing aid).");
+    QCommandLineOption presetOpt("demo-preset", "With --demo-script: apply this TF preset to the demo engine, as its button does (testing aid).", "name");
+    QCommandLineOption captureOpt("demo-capture", "With --demo-script: capture the demo TF engine after N seconds, as Space does, and log the result (testing aid).",
+                                  "seconds");
     QCommandLineOption toneOpt("demo-tone",
                                "With --demo-script: play a sine at this frequency instead of pink noise and analyse the cable's "
                                "input 1 with harmonic analysis (testing aid).",
                                "Hz");
-    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt, calOpt, alignOpt, logOpt, unwrapOpt, toneOpt});
+    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt, calOpt, alignOpt, logOpt, unwrapOpt, diffOpt, presetOpt,
+                       captureOpt, toneOpt});
     parser.process(app);
 
     // Test aids (virtual cable, screenshots) never touch the user's real workspace copy.
@@ -203,7 +208,7 @@ int main(int argc, char** argv) {
              (!testMode && !parser.isSet(noRestoreOpt) && !controller.recoveryAvailable() && controller.restoreOnStart()))
         controller.restoreLastWorkspace();  // after a crash the recovery dialog asks instead
 
-    if (parser.isSet(alignOpt)) demoAlignment(controller);
+    if (parser.isSet(alignOpt)) demoAlignment(controller, parser.isSet(diffOpt));
     if (parser.isSet(unwrapOpt)) controller.tfController()->setUnwrapPhase(true);
 
     QQmlApplicationEngine engine;
@@ -227,6 +232,15 @@ int main(int argc, char** argv) {
         if (tone) cfg["harmonicAnalysis"] = true;
         controller.rtaController()->setConfig(controller.rtaController()->list().front()->id(), cfg);
         const int tf = controller.tfController()->addEngine(ref, meas);
+        if (parser.isSet(presetOpt)) {
+            const QString err = controller.tfController()->applyPreset(tf, parser.value(presetOpt));
+            controller.logEvent("Test", err.isEmpty() ? "preset applied: " + parser.value(presetOpt) : "preset not applied: " + err);
+        }
+        if (parser.isSet(captureOpt))
+            QTimer::singleShot(static_cast<int>(parser.value(captureOpt).toDouble() * 1000.0), &controller, [&controller, tf] {
+                const QString warning = controller.tfController()->capture(tf);
+                controller.logEvent("Capture", warning.isEmpty() ? QString("captured, no quality warning") : warning);
+            });
         if (parser.isSet(calOpt)) controller.applyManual(meas, parser.value(calOpt).toDouble(), {{"microphone", "test (virtual)"}});
         controller.splController()->addMeter(meas);
         QVariantMap gen;

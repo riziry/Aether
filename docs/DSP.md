@@ -22,6 +22,21 @@ Periodic (DFT-even) Hann, Hamming, Blackman, Blackman-Harris (4-term, −92 dB),
 (β, default 9), Tukey (α, default 0.25), Bartlett, rectangular. ENBW and coherent gain match published values
 (Hann 1.5 bins, Blackman-Harris 2.0044 bins) [window].
 
+## Tone level and harmonic distortion
+
+`analyzeHarmonics` works on a Parseval-normalised power spectrum:
+- **Fundamental:** the strongest component, or the one nearest a given frequency.
+- **Tone level:** the summed power of the fundamental's whole main lobe (±2 bins for Hann, ±4 for Blackman-Harris).
+  Unlike a single spectral line, it does not depend on where the tone falls between bins: within 0.02 dB at any
+  offset for Hann, Blackman-Harris and flat-top. The line level of an off-bin tone can be up to 1.42 dB low (Hann).
+- **THD:** `sqrt(Σ P_h / P_1)` over harmonics 2…N, each the power of its own lobe.
+- **THD+N:** `sqrt((P_total − P_1) / P_1)`, with `P_total` integrated over the analysis band.
+
+**Leakage counts as noise in THD+N.** A window's leakage outside the fundamental's lobe is counted as noise. With
+Hann (first sidelobe −31 dB, slow decay), a clean tone half a bin off reads about 2.5 % THD+N. The RTA therefore
+analyses a separately averaged Blackman-Harris spectrum (sidelobes −92 dB) whenever harmonic analysis is on, unless
+the display window is already Blackman-Harris. A clean tone then reads about 0.005 % THD+N (field audit AUD-24).
+
 ## Fractional-octave bands
 
 IEC 61260-1 base-ten system: `G = 10^(3/10)`; mid-band `1000·G^(x/b)` for odd `b`, `1000·G^((2x+1)/(2b))` for even
@@ -185,6 +200,9 @@ The TF page draws traces relative to the first visible trace's compensation, so 
     good, solution one period later; the next-best figure shows how distinct the choice is.
 
 **Predicted sum and difference** are complex: `A + B`, and `A / B`, which gives the level and phase difference.
+The difference has no capture time base, because the delays cancel in the ratio, so it is never moved onto the
+common time base. Its level says nothing about where it is valid: it peaks where B has no output. Its phase is
+therefore drawn where its coherence (below) is at least 30 %, that is, where both sources have signal.
 Their coherence is derived from the inputs' noise-to-signal power ratios `n = (1 − γ²)/γ²` (`combinedCoherence`):
 - **Sum:** `γ² = |A+B|² / (|A+B|² + n_A|A|² + n_B|B|²)`. The noises of separately captured sources are independent
   and add in power, so a source far below the other hardly matters. Taking the weaker input's coherence would

@@ -80,6 +80,8 @@ QVariantList TraceController::traces() const {
 
 // --- alignment (field audit R2-D1) ------------------------------------------------------------------------
 namespace {
+constexpr const char* kDifferenceSource = "difference (A/B)";  // Trace::source of a difference trace
+
 dsp::SourceResponse sourceOf(const data::Trace& t) {
     return {t.freq, t.magnitudeDb, t.phaseDeg, t.delayMs, t.alignDelayMs, t.alignGainDb, t.alignInvert};
 }
@@ -209,7 +211,7 @@ QString TraceController::combine(const QString& idA, const QString& idB, bool di
         return o;
     };
     t.name = (difference ? "Δ " : "Σ ") + a->name + off(*a).toStdString() + (difference ? " / " : " + ") + b->name + off(*b).toStdString();
-    t.source = difference ? "difference (A/B)" : "predicted sum";
+    t.source = difference ? kDifferenceSource : "predicted sum";
     t.notes = difference ? "Level and phase of A relative to B on the common time base, offsets applied."
                          : "Predicted acoustic sum of A and B on the common time base, offsets applied. Verify by measuring both together.";
     add(std::move(t));
@@ -253,18 +255,33 @@ void TraceController::setAll(std::vector<data::Trace> t, std::vector<data::Targe
 constexpr float kPhaseHideDb = 40.0f;
 constexpr float kUnwrapMinCoherence = 0.3f;
 
-static std::vector<bool> phaseShown(std::span<const float> magnitudeDb, std::span<const float> coherence, bool unwrapped, float minCoherence) {
+// levelRule: hide 40 dB below the peak; useCoherence: hide below minCoherence (where coherence is known).
+static std::vector<bool> phaseShown(std::span<const float> magnitudeDb, std::span<const float> coherence, bool useCoherence, float minCoherence,
+                                    bool levelRule = true) {
     float peakDb = -1e9f;
     for (float m : magnitudeDb) peakDb = std::max(peakDb, m);
     std::vector<bool> shown(magnitudeDb.size());
     for (std::size_t i = 0; i < shown.size(); ++i)
-        shown[i] = magnitudeDb[i] >= peakDb - kPhaseHideDb && (!unwrapped || coherence.size() != shown.size() || coherence[i] >= minCoherence);
+        shown[i] = (!levelRule || magnitudeDb[i] >= peakDb - kPhaseHideDb) &&
+                   (!useCoherence || coherence.size() != shown.size() || coherence[i] >= minCoherence);
     return shown;
 }
 
+// Where a trace's phase (and group delay) is drawn. A difference trace (A/B) is a ratio, not a source: its level
+// says nothing about where it is valid (it peaks where B has no output), so it is drawn where its coherence,
+// derived from both inputs, is at least 30 % - where both sources have signal.
+static bool isRatio(const data::Trace& t) { return t.source == kDifferenceSource; }
+
+static std::vector<bool> tracePhaseShown(const data::Trace& t, bool unwrapped) {
+    const bool ratio = isRatio(t);
+    return phaseShown(t.magnitudeDb, t.coherence, unwrapped || ratio, kUnwrapMinCoherence, !ratio);
+}
+
+// A difference trace has no capture time base (the delays cancel in A/B), so it never serves as the time base
+// and is never moved onto one.
 const data::Trace* TraceController::timeBaseTrace() const {
     for (const auto& t : traces_)
-        if (t.visible && t.kind == data::TraceKind::Transfer) return &t;
+        if (t.visible && t.kind == data::TraceKind::Transfer && !isRatio(t)) return &t;
     return nullptr;
 }
 
@@ -279,7 +296,7 @@ QString TraceController::timeBaseNote() const {
     if (!ref) return {};
     bool differ = false;
     for (const auto& t : traces_)
-        if (t.visible && t.kind == data::TraceKind::Transfer && t.delayMs != ref->delayMs) differ = true;
+        if (t.visible && t.kind == data::TraceKind::Transfer && !isRatio(t) && t.delayMs != ref->delayMs) differ = true;
     if (!differ) return {};
     return commonTimeBase_ ? QString("Phase shown on the time base of \"%1\" (%2 ms); the traces were captured with different delays.")
                                  .arg(q(ref->name))
@@ -298,7 +315,7 @@ std::vector<double> TraceController::drawnValues(const data::Trace& t, int plotK
         default: break;
     }
     if (!ys || ys->size() != t.freq.size() || t.magnitudeDb.size() != t.freq.size()) return {};
-    const auto* base = t.kind == data::TraceKind::Transfer && commonTimeBase_ ? timeBaseTrace() : nullptr;
+    const auto* base = t.kind == data::TraceKind::Transfer && commonTimeBase_ && !isRatio(t) ? timeBaseTrace() : nullptr;
     const bool offset = t.kind == data::TraceKind::Transfer && (t.alignDelayMs != 0.0 || t.alignGainDb != 0.0 || t.alignInvert);
     // Extra delay drawn into phase and group delay: alignment offset plus, on a common time base, the
     // difference between this trace's capture delay and the base trace's.
@@ -323,7 +340,7 @@ dsp::PhaseCurve TraceController::phaseReference() const {
     const auto y = drawnValues(*t, PlotView::Phase);
     if (y.empty()) return ref;
     ref.freq = t->freq;
-    ref.deg = dsp::unwrapForDisplay(t->freq, y, phaseShown(t->magnitudeDb, t->coherence, true, kUnwrapMinCoherence));
+    ref.deg = dsp::unwrapForDisplay(t->freq, y, tracePhaseShown(*t, true));
     return ref;
 }
 
@@ -345,8 +362,11 @@ QVector<PlotCurve> TraceController::traceCurves(data::TraceKind kind, int plotKi
         c.dashed = false;
         const bool hideWeak = t.kind == data::TraceKind::Transfer && (plotKind == PlotView::Phase || plotKind == PlotView::GroupDelay);
         std::vector<bool> shown;
-        if (hideWeak) shown = phaseShown(t.magnitudeDb, t.coherence, unwrapped, kUnwrapMinCoherence);
-        if (unwrapped) y = &t == refTrace && ref.deg.size() == y.size() ? ref.deg : dsp::unwrapForDisplay(t.freq, y, shown, 1000.0, refTrace ? &ref : nullptr);
+        if (hideWeak) shown = tracePhaseShown(t, unwrapped);
+        // A difference trace is a relative phase: anchored on its own (within ±180° where shown), not matched to a source.
+        if (unwrapped)
+            y = &t == refTrace && ref.deg.size() == y.size() ? ref.deg
+                                                             : dsp::unwrapForDisplay(t.freq, y, shown, 1000.0, refTrace && !isRatio(t) ? &ref : nullptr);
         c.points.reserve(static_cast<int>(t.freq.size()));
         for (std::size_t i = 0; i < t.freq.size(); ++i) {
             if (hideWeak && !shown[i]) {

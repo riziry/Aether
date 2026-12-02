@@ -101,7 +101,7 @@ This is exactly the "beautiful graph, wrong answer" failure the brief warns abou
 | Plot export for reports | PNG of a graph | Not available [CODE] | **Fail** | LOW (R2-D6) |
 | Keyboard shortcuts | Work | Not exercised (no keyboard injection on this machine) | Untested | — |
 | Remote viewer from a second device | Live and stale states | Not exercised | Untested | — |
-| Two-hour monitoring soak | No leaks, no lost records | Running during this audit (Part G) | Pending | — |
+| Two-hour monitoring soak | No leaks, no lost records | 120 min: 0 overflows, 0 xruns, no lost SPL record, no memory growth; an unexplained CPU step at 95 min (Part G) [SIM-E S18] | Pass | — |
 | ASIO, DirectSound streaming, exclusive capture, real hot-plug, MSVC, Smaart A/B, real PA tests A–E | — | — | Untested | — |
 
 ---
@@ -257,7 +257,22 @@ The R2-D1 toolkit covers:
 | Analysis load, 1 MTW TF at 44.1/48/96/192 kHz | 9.2 / 11.3 / 22.0 / 43.1 % (inflated by the concurrent soak; without it: 5.5 / 5.9 / 10.4 / 15.5–18.0 %) | [SIM-E S20] |
 | Buffer sizes 64–4096 | 0 overflows, 0 xruns, latency 1.3–85.3 ms | [SIM-E S21] |
 | 500-trace session | Save 0.59 s (106.6 MB), load 2.6–3.1 s, average of 100 traces 26–124 ms | [SIM-O S26] |
-| Two-hour monitoring soak (4 RTA + 4 TF + 2 SPL with logging) | Running; results added in the fix-verification section | [SIM-E S18] |
+| Two-hour monitoring soak of this build (4 RTA + 4 TF + 2 SPL, 1 s logging) | See the notes below the table | [SIM-E S18], [field_audit/soak_2h_round2.txt](field_audit/soak_2h_round2.txt) |
+
+Two-hour soak, 00:20–02:20:
+- **Glitches:** 0 input overflows and 0 output xruns in 7200 s.
+- **Accuracy:** the TF median held −6.018 to −6.023 dB throughout (true −6.02).
+- **Logging:** 14 412 SPL records, 2 per second with no gap.
+- **Memory:** after warm-up, the minimum in every 20-minute window was 197.3–197.4 MB. Peaks of 240–260 MB recur
+  throughout and do not grow.
+- **CPU:**
+  - Analysis load was about 28 % (process 0.55 cores) until minute 95. From then to the end it was about 70 %
+    (1.45 cores), with no glitch or lost record.
+  - No build or test was running at that point, and the System event log shows no power event. The cause was not
+    found.
+  - A flat 2.6× step suggests a lower clock or efficiency cores rather than growth inside AETHER, but that is
+    unverified.
+- **Shared machine:** builds and tests ran alongside between minutes 45 and 75.
 
 ---
 
@@ -294,40 +309,92 @@ The R2-D1 toolkit covers:
 
 Retested on 3 December 2026 with the same scenarios. The raw output is in
 [field_audit/round2_after.txt](field_audit/round2_after.txt).
-- **Regression tests:** each change is covered by one in `tests/test_field_audit.cpp`, and each test was confirmed to
-  catch its bug where that was possible. For AUD-17 the old layout was put back temporarily: all four checks failed,
-  and they pass with the fix.
+- **Regression tests:** changes that can be tested without the UI have a regression test in
+  `tests/test_field_audit.cpp`, the last column of the table. Seventeen of the suite's 69 test cases are field-audit
+  tests, and all 69 pass. Each test was confirmed to catch its bug where that was possible:
+  - **AUD-17:** the old layout was put back temporarily; all four checks failed, and they pass with the fix.
+  - **R2-D3:** the test runs the old method alongside and shows it failing.
+  - **AUD-24:** the test failed on the old engine code (2.61 %).
 - **UI checks:** UI features were checked in hidden-render screenshots driven by new test aids. They use the virtual
-  test cable or synthetic traces only, with a test-only workspace and library: `--demo-align`, `--demo-unwrap`,
-  `--demo-log`, `--demo-cal`, and `--demo-fault flap|misdelay|unplug|refcut@N`. The `--demo-align` traces behave
-  like real 16-average H1 captures: each has an output noise floor 48 dB below its passband, so a source's phase
-  outside its band is noise.
+  test cable or synthetic traces only, with a test-only workspace and library: `--demo-align`, `--demo-diff`,
+  `--demo-unwrap`, `--demo-log`, `--demo-cal`, `--demo-tone <Hz>`, `--demo-preset <name>`, `--demo-capture <s>`,
+  and `--demo-fault flap|misdelay|unplug|refcut@N`. The `--demo-align` traces behave like real 16-average H1 captures:
+  each has an output noise floor 48 dB below its passband, so a source's phase outside its band is noise.
 
 | ID | Change | Retest: before → after | Regression test | Status |
 |---|---|---|---|---|
 | AUD-17 | One FIFO layout for every averaged quantity of a TF accumulator, sized for the largest element | S20b at 48 kHz: MTW FIFO 32 0.88 → 0.000 dB; FFT 32K FIFO 32 3.37 → 0.003 dB; FFT 64K FIFO 16 up to 4.66 → 0.004 dB. S20 at 192 kHz: 6.27 → 0.000 dB, coherence 1.0000 | AUD-17 (fails on the old layout) | **Fixed** [SIM-E] |
 | AUD-18 | Autosave: workspace copied on the UI thread, written on a worker thread, never two writes at once; exit waits for a running write | S26: UI-thread cost per autosave 601 ms → 7.4 ms (500 traces) | — (threading; code + timing) | **Fixed** [SIM-O, CODE] |
 | AUD-19 | Reflections must stand 12 dB above the local median ETC on both sides | S27: 20 entries (17 false) → exactly the 3 real reflections (+5.00/−6.0, +12.00/−10.1, +25.00/−14.7) | AUD-19 | **Fixed** [SIM-O] |
-| AUD-20 | Amber LOW COHERENCE banner after 3 s below 60 %, naming the delay mismatch when the finder disagrees; captures add a quality note and say so | UI with `misdelay@4`: "LOW COHERENCE — … mean 13 % … Find the delay (F)…"; captures not tried (no click injection) | — | **Fixed** (banner, UI); capture note not exercised |
+| AUD-20 | Amber LOW COHERENCE banner after 3 s below 60 %, naming the delay mismatch when the finder disagrees; captures add a quality note and say so | UI with `misdelay@4`: "LOW COHERENCE — … mean 13 % … The delay finder last found 1.516 ms but 60.000 ms is applied…". Capture through the Space-key call (`--demo-capture 9`): "Captured, but coherence is low (13 %, 100 Hz-10 kHz): check the delay (F), noise and level"; without the fault: "captured, no quality warning" | — | **Fixed and verified** [UI] |
 | AUD-21 | Lost inputs show LOST instead of a frozen level; the generator reference counts as disconnected when its output is lost | UI after `unplug@11`: "Generator (reference) LOST", "cable 1 LOST", "cable 2 LOST" (was −29.9/−29.8/−35.6 dBFS) | — | **Retested, fixed** [UI] |
 | AUD-22 | Devices-page drift note corrected | UI: new text shown | — | **Retested, fixed** [UI] |
 | AUD-13 (round 1) | Device list refreshes itself on device events; the header shows when and why | UI: "9 devices · updated 01:02:41 (page opened)" → after unplug "8 devices · updated 01:02:43 (device change)" | — | **Retested, fixed** [UI, simulated hot-plug] |
 | AUD-14 (round 1) | Calibration method and date on SPL tiles | UI with `--demo-cal 120`: "cal: manual · 03 Dec 2026 00:31", dB SPL | — | **Retested, fixed** [UI] |
 | R2-D1 | **Alignment toolkit.** Delay/gain/polarity offsets on TF traces; *Find alignment* (delay and polarity over a band, efficiency against a perfect sum, next-best periodic solution); *Apply to B*; *Predicted sum* and *Difference A/B* traces | S24: delay the main by +8.000 ms (exact optimum +8.00), polarity normal, 100.0 % (sub captured at 33 ms on 16K bins, main at 20 ms on 1/24 oct). UI with `--demo-align`: predicted sum flat at 0 dB; main, aligned sub and sum fall on one phase curve | R2-D1 (exact delay; an inverted sub is detected; predicted sum flat within 0.05 dB) | **Implemented and verified** [SIM-O, UI] |
 | R2-D1 | Common time base for TF traces (default on); a trace's phase is hidden 40 dB below its own peak | UI: the phase of traces captured with 20 and 33 ms is comparable; before, the sub's phase was an unreadable wrapped mess | — | **Implemented** [UI] |
+| R2-D1b | Difference A/B: the phase is drawn where the difference's coherence (from both inputs) is ≥ 30 %, not by its level. It is never moved onto the common time base, and in the unwrapped view it is anchored on its own | Found in the final review with `--demo-align --demo-diff`. Before: phase hidden from 25 to 400 Hz, the crossover region, and drawn only above 600 Hz as noise; once shown, it carried a false 20 ms slope. After: about 0° from 20 to 400 Hz in both views, as aligned LR4 sources should be; noise hidden | — | **Fixed and verified** [UI] |
 | R2-D2 | *Captured traces* panel and *Align two sources* panel on the TF page | UI screenshots | — | **Implemented** [UI]; interactive use not exercised |
 | R2-D3 | Unwrapped phase view. Only points with signal are unwrapped: within 40 dB of the curve's peak, coherence ≥ 30 %. The first captured trace (or else the first live curve) is anchored within ±180° at 1 kHz. Every other curve is shifted by whole turns to overlap it where both have signal | The retest found the first version wrong on realistic data. It unwrapped through a sub's out-of-band noise and anchored at 1 kHz, where the sub has no output. That put the sub's phase a whole number of turns away from the main's in **5 of 5** simulated captures. After the fix: in-phase sources overlap within 1° through the crossover in all 5. UI with `--demo-align --demo-unwrap` (captures with a measurement floor): main, aligned sub and sum on one continuous curve; the wrapped view is unchanged | R2-D3 (the old method fails it) | **Fixed and verified** [SIM-O, UI] |
 | R2-D3b | Coherence of a predicted sum or difference is derived from both inputs' signal-to-noise ratios. Before, it was the weaker input's coherence | Found in the R2-D3 retest. The old rule gave the predicted sum the sub's coherence (6 %) above 500 Hz, where the main alone carries the sum; that also hid the sum in the unwrapped view. After: about 100 % across the band (UI, `--demo-align`) | R2-D3b | **Fixed and verified** [SIM-O, UI] |
-| R2-D4 | Six built-in TF presets (mains, subwoofer, front fill, delay tower, room LF, quick look) and user presets, global; generator presets global (a session adds its own) | Built; preset row visible in the UI | — | **Implemented**; applying a preset by click not exercised |
+| R2-D4 | Six built-in TF presets (mains, subwoofer, front fill, delay tower, room LF, quick look) and user presets, global; generator presets global (a session adds its own) | UI with `--demo-preset "Subwoofer: 64K FFT, 1/12 oct"`, through the same call as the preset box: the engine switched from MTW, no smoothing and the full-range finder to FFT 65536, FIFO 8, 1/12 oct, finder 20–150 Hz ±1 s | — | **Implemented and verified** (apply path) [UI]; the click itself and user-preset saving not exercised |
 | R2-D5 | Stored SPL log viewer: summary, coverage, integrity, events, LAeq/LAFmax chart with gaps; log list in local time | UI with `--demo-log --demo-fault flap@3`: "1 input outage(s), 3.1 s without audio · hash chain verified", events start / input-lost / input-restored / stop, chart with the gap | — | **Implemented and verified** [UI] |
 | R2-D6 | *PNG* button on every plot (saves the plot image) | Button visible on all plots; file dialog not exercised | — | **Implemented, not retested** |
 | #12 | Tracking and drift probes use a 1.25 × range search block instead of 3 × | Engine tests and S19 still pass | existing | **Implemented** |
+| AUD-23 | Engine lists (RTA, TF) refresh whenever an engine's state changes, not only when a banner changes | UI with `--demo-tone`: a live RTA engine was labelled NO DATA with 57 frames in its readout and no banner; after: no label. TF list also checked | — | **Fixed and verified** [UI] |
+| AUD-24 | With harmonic analysis on, the RTA also averages a Blackman-Harris spectrum (−92 dB sidelobes) and analyses that, unless the display window already is Blackman-Harris | Clean −30 dBFS tone half a bin off, Hann display: THD+N 2.250 % → 0.005 % (UI); engine test −20 dBFS: 0.0047 % | AUD-24 (2.61 % on the old code) | **Fixed and verified** [SIM-E, UI] |
+| R2-D7 (part) | Tone level in the RTA readout: power of the fundamental's whole spectral peak, independent of where the tone falls between bins | UI with `--demo-tone 1000.488`: "tone −30.00 dBFS" for the −30 dBFS generator; the Hann line peaks about 1.4 dB lower. Unit test: within 0.02 dB at 5 bin offsets for Hann, Blackman-Harris and flat-top | R2-D7 | **Implemented and verified** [SIM-O, UI] |
+
+### Defects found while retesting
+
+These five were not in the pre-fix report (Parts A–H). They turned up while the fixes and new features were
+retested:
+- **AUD-23, AUD-24 and R2-D1b** were seen in the application and reproduced before they were fixed.
+- **R2-D3's first version** was shown failing in simulation.
+- **R2-D3b** follows directly from the old rule. Its effect was computed, not rendered, before the change.
+
+**R2-D3, first version — unwrapped phase put band-limited sources whole turns apart.** Severity MEDIUM, alignment
+workflow.
+- **Cause:** the first unwrapped view unwrapped every point and then anchored at 1 kHz. A captured sub has only
+  noise above about 300 Hz, so the unwrap ran through random phase and the anchor sat in noise.
+- **Effect:** the sub's visible phase landed a random number of turns from the main's. In 5 of 5 simulated captures
+  it was a whole number of turns away, so phase tracking through the crossover could not be read.
+- **Why the first retest missed it:** the demo traces had no noise, so the screenshot looked right. The demo now
+  has an H1-like measurement floor.
+
+**R2-D1b — the Difference A/B trace showed its phase in the wrong place and with a false slope.** Severity MEDIUM,
+alignment workflow. The difference trace is a ratio, but it was drawn like a captured source, which broke it in two
+ways:
+- **Hidden where it matters:** its phase was hidden 40 dB below its own peak. A/B peaks where B has no output (+60 dB
+  of noise), so the crossover region, where A/B is near 0 dB, was hidden and only the noise was shown.
+- **False slope:** on the common time base it was shifted by its stored delay (0 ms) minus the base trace's, which
+  is meaningless for a ratio. That added a 20 ms phase slope in the demo.
+
+The demo had only exercised the predicted sum, so neither problem was visible before.
+
+**R2-D3b — predicted-sum coherence was the weaker input's.** Severity LOW. Wherever one source is out of band, the
+sum was marked as noise, about 6 % coherence, although the other source fully carries it there.
+
+**AUD-23 — stale NO DATA label in the engine lists.** Severity LOW. Module: app (RTA and TF controllers).
+- **Cause:** the list's state was computed when QML read the list, but the list was re-read only when the banner
+  alerts changed.
+- **When:** an engine created before the UI's first update tick, for example at start-up or workspace restore, was
+  read as "no data". If live data was already arriving by that first tick, no alert changed and the label stayed.
+- **Effect:** a live analyser looks dead, which undermines the trust indicators.
+
+**AUD-24 — RTA THD+N limited by the display window.** Severity MEDIUM. Module: engine (spectrum).
+- **Cause:** the harmonic analysis ran on the display spectrum. With the default Hann window, a tone between bins
+  leaks about −31 dB of its power outside the ±2-bin lobe that is counted as the fundamental.
+- **Effect:** a digitally clean tone read THD+N 2.2–2.6 %. A technician checking an amplifier or DI box with a sine
+  would blame the device under test. THD alone was correct (0.000 %).
 
 **Still open after round 2:**
-- **Needs interaction:** keyboard shortcuts, preset clicks, the PNG save dialog and the capture quality note all need
-  someone at the keyboard. This machine allows no input injection.
-- **Remaining features:** R2-D7 items (spectrograph scroll-back, delta cursor, tone readout, line-check sequencer,
-  large type).
+- **Needs interaction:** keyboard shortcuts, the preset box click and user-preset saving, and the PNG save dialog
+  need someone at the keyboard. This machine allows no input injection. The calls behind them were exercised where
+  possible: preset apply and capture.
+- **Remaining features:** R2-D7 items other than the tone readout: spectrograph scroll-back, delta cursor,
+  line-check sequencer, large type.
+- **Unexplained:** the CPU step at minute 95 of the two-hour soak (Part G).
 - **Real hardware:** everything in Part B marked Untested.
 
 **Readiness after round 2:**

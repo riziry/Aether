@@ -103,6 +103,10 @@ drift and compensates it frame by frame.
 **SPL logs** can be reviewed in the app: *View* on a stored log shows its summary, coverage, hash-chain check,
 events, and an LAeq/LAFmax chart with gaps where the input was lost. Every plot has a *PNG* button for reports.
 
+**Tone checks:** with *harmonic analysis* on, the RTA readout shows THD, THD+N and the tone's level. The tone level
+does not depend on where the tone falls between FFT bins, unlike the spectrum line, which reads up to 1.4 dB low
+with a Hann window.
+
 **Keys** (F1 shows them):
 
 | Key | Action |
@@ -149,9 +153,12 @@ reflection at +5 ms).
   - `flap` removes the cable for 3 s;
   - `misdelay` sets a wrong 60 ms delay on the first TF engine.
 - `--demo-cal <dB>` applies a manual calibration to the cable's input 2. `--demo-log` records a short SPL log and
-  opens it in the stored-log viewer.
+  opens it in the stored-log viewer. `--demo-tone <Hz>` plays a sine instead of pink noise and analyses input 1 with
+  harmonic analysis. `--demo-preset <name>` applies a TF preset to the demo engine. `--demo-capture <s>` captures
+  it after that many seconds and logs any quality warning.
 - `--demo-align` loads a synthetic main and sub capture, with a measurement floor like a real capture, and aligns
-  them. `--demo-unwrap` shows the TF phase unwrapped.
+  them. `--demo-diff` adds the difference A/B instead of the predicted sum. `--demo-unwrap` shows the TF phase
+  unwrapped.
 - `--shot page:file.png[,...]` renders pages offscreen to PNG files.
 
 Nothing is played through real hardware in these modes. They keep their own workspace copy (`recovery-test`) and

@@ -159,6 +159,11 @@ private:
     std::unique_ptr<dsp::FrameSpectrum> spec_;
     dsp::SpectralAverager<double> avg_;
     std::vector<double> weight_, frame_, avgOut_, peak_;
+    // Harmonic analysis runs on its own Blackman-Harris spectrum (sidelobes -92 dB) unless the display window is
+    // already that: a Hann window's leakage around the fundamental reads as about 2 % THD+N on a clean tone.
+    std::unique_ptr<dsp::FrameSpectrum> harmSpec_;
+    dsp::SpectralAverager<double> harmAvg_;
+    std::vector<double> harmFrame_, harmOut_;
     std::vector<float> samples_;
     std::vector<dsp::Band> bands_;
     dsp::BandAggregator agg_;
