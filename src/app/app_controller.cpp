@@ -37,7 +37,8 @@ std::string localPath(const QUrl& u) { return (u.isLocalFile() ? u.toLocalFile()
 AppController::AppController(QObject* parent, bool testMode) : QObject(parent), testMode_(testMode) {
     engine_ = std::make_unique<engine::AudioEngine>();
     const auto dir = data::defaultDataDirectory();
-    library_ = std::make_unique<data::DataLibrary>(dir / "library.db");
+    // Test aids never write calibrations, logs or library entries into the user's real library.
+    library_ = std::make_unique<data::DataLibrary>(dir / (testMode ? "library-test.db" : "library.db"));
     logger_ = std::make_unique<data::SplLogger>(*library_);
     const auto recoveryDir = dir / (testMode ? "recovery-test" : "recovery");
     // Keep the last few workspace copies: the running session's autosave overwrites recovery/session.json.
@@ -76,6 +77,7 @@ AppController::AppController(QObject* parent, bool testMode) : QObject(parent), 
     session_.targets = data::builtinTargets();
     traces_->setAll({}, session_.targets);
     gen_->reset();
+    gen_->loadGlobalPresets();
     connect(&timer_, &QTimer::timeout, this, &AppController::onTick);
     timer_.start(33);
     if (recoveryAvailable_) logEvent("Recovery", "The previous session did not close cleanly. A recovery copy is available.");
@@ -87,6 +89,7 @@ AppController::~AppController() {
     spl_->stopLogging();
     logger_->flush();
     engine_->emergencyStop();
+    if (autosaveJob_.valid()) autosaveJob_.wait();  // never two writers on the recovery copy
     std::string err;
     recovery_->autosave(collectSession(), &err);
     recovery_->markCleanShutdown();
@@ -212,8 +215,19 @@ void AppController::onTick() {
     }
     if (tickCount_ % 15 == 0) refreshChannels();
     if (tickCount_ % (30 * 60) == 0) {  // autosave every minute
-        std::string err;
-        if (!recovery_->autosave(collectSession(), &err)) logEvent("Autosave", q(err));
+        // The workspace is collected here (a copy, a few ms) and written on a worker thread: serialising a large
+        // trace library took 0.6 s and froze the UI every minute (field audit AUD-18). A write still running is
+        // not overlapped.
+        if (autosaveJob_.valid() && autosaveJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const auto err = autosaveJob_.get();
+            if (!err.empty()) logEvent("Autosave", q(err));
+        }
+        if (!autosaveJob_.valid()) {
+            autosaveJob_ = std::async(std::launch::async, [rec = recovery_.get(), s = collectSession()] {
+                std::string e;
+                return rec->autosave(s, &e) ? std::string() : (e.empty() ? std::string("autosave failed") : e);
+            });
+        }
     }
     remote_->tick();
     if (tickCount_ % 15 == 0) runAutomation();
@@ -655,7 +669,7 @@ QString AppController::applySession(const data::SessionDocument& s) {
     }
     engine_->setSafetyLimitDbfs(s.safetyLimitDbfs);
     gen_->reset();
-    gen_->presetList() = s.generatorPresets.empty() ? data::defaultGeneratorPresets() : s.generatorPresets;
+    gen_->mergePresets(s.generatorPresets);  // global presets stay; the session adds any it carries
     if (!s.generators.empty()) {
         // Generators are always restored disabled, at their saved level (capped to the safety limit).
         QVariantMap gs = jsonToVariant(data::toJson(s.generators.front())).toMap();

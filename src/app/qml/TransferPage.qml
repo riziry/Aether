@@ -88,6 +88,26 @@ Item {
                     title: "Selected engine"
                     Layout.fillWidth: true
                     visible: page.tf.selected >= 0
+                    // Measurement presets: one action switches the analysis for the job (mains, subs, fills, delays).
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ComboBox {
+                            id: presetBox
+                            Layout.fillWidth: true
+                            model: ["Preset…"].concat(page.tf.presets.map(p => p.name + (p.builtin ? "" : " (yours)")))
+                            onActivated: {
+                                if (currentIndex > 0) {
+                                    win.notify(page.tf.applyPreset(page.tf.selected, page.tf.presets[currentIndex - 1].name) || ("Preset applied: " + page.tf.presets[currentIndex - 1].description))
+                                    page.cfg = page.tf.config(page.tf.selected)
+                                }
+                                currentIndex = 0
+                            }
+                            ToolTip.text: "Sets FFT/MTW, averaging, smoothing, delay-finder band and range and tracking for the job. Channels and delay stay as they are."
+                            ToolTip.visible: hovered
+                        }
+                        TextField { id: presetName; placeholderText: "my preset"; Layout.preferredWidth: 84 }
+                        Button { text: "Save"; enabled: presetName.text.length > 0; onClicked: { win.notify(page.tf.savePreset(page.tf.selected, presetName.text) || "Preset saved"); presetName.text = "" } }
+                    }
                     GridLayout {
                         columns: 2
                         columnSpacing: 8
@@ -120,6 +140,12 @@ Item {
                         }
                         Text { text: "Polarity"; color: Theme.muted }
                         CheckBox { text: "invert"; checked: page.cfg.invertPolarity === true; onToggled: page.set("invertPolarity", checked) }
+                        Text { text: "Phase view"; color: Theme.muted }
+                        CheckBox {
+                            text: "unwrapped"; checked: page.tf.unwrapPhase; onToggled: page.tf.unwrapPhase = checked
+                            ToolTip.text: "Continuous phase, drawn only where the source has signal (within 40 dB of its peak, coherence ≥ 30 %).\nThe first captured trace (or else the first live curve) is anchored within ±180° at 1 kHz; the other curves are\nshifted by whole turns to overlap it where both have signal, so sources in phase at the crossover overlap there."
+                            ToolTip.visible: hovered
+                        }
                         Text { text: "Coherence blank"; color: Theme.muted }
                         RowLayout {
                             Slider { id: blank; Layout.fillWidth: true; from: 0; to: 0.9; value: page.tf.coherenceBlank; onMoved: page.tf.coherenceBlank = value }
@@ -246,6 +272,179 @@ Item {
                         Text { required property var modelData; text: modelData.name + ": " + Theme.num(modelData.delayMs, 3) + " ms (" + (modelData.relativeMs >= 0 ? "+" : "") + Theme.num(modelData.relativeMs, 3) + ")"; color: Theme.text; font.pixelSize: 10 }
                     }
                 }
+
+                // Captured traces, compared and offset without leaving the page (field audit R2-D2).
+                Panel {
+                    id: tracePanel
+                    title: "Captured traces"
+                    Layout.fillWidth: true
+                    readonly property var tfTraces: App.traces.traces.filter(t => t.kind === "Transfer")
+                    property string selectedId: ""
+                    readonly property var sel: tfTraces.find(t => t.id === selectedId)
+                    function offsetText(t) {
+                        var s = ""
+                        if (t.alignDelayMs !== 0) s += " " + (t.alignDelayMs > 0 ? "+" : "") + Theme.num(t.alignDelayMs, 2) + " ms"
+                        if (t.alignGainDb !== 0) s += " " + (t.alignGainDb > 0 ? "+" : "") + Theme.num(t.alignGainDb, 1) + " dB"
+                        if (t.alignInvert) s += " inv"
+                        return s
+                    }
+                    function setOffsets(d, g, inv) { App.traces.setAlignment(sel.id, d, g, inv) }
+                    Text {
+                        visible: tracePanel.tfTraces.length === 0
+                        text: "Captured transfer functions appear here. Space captures the selected engine."
+                        color: Theme.muted; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                    CheckBox {
+                        visible: tracePanel.tfTraces.length > 1
+                        text: "common time base"; checked: App.traces.commonTimeBase; onToggled: App.traces.commonTimeBase = checked
+                        ToolTip.text: "Draw every trace's phase relative to the first visible trace's delay, so phases of traces captured with different delays can be compared"
+                        ToolTip.visible: hovered
+                    }
+                    Text {
+                        visible: App.traces.timeBaseNote !== ""
+                        text: App.traces.timeBaseNote
+                        color: App.traces.commonTimeBase ? Theme.muted : Theme.warn; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                    Repeater {
+                        model: tracePanel.tfTraces
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 4
+                            CheckBox { checked: modelData.visible; onToggled: App.traces.setVisible(modelData.id, checked) }
+                            Rectangle { width: 10; height: 10; radius: 5; color: modelData.color }
+                            Text {
+                                Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 11
+                                text: modelData.name + tracePanel.offsetText(modelData)
+                                color: tracePanel.selectedId === modelData.id ? Theme.accent : Theme.text
+                                MouseArea { anchors.fill: parent; onClicked: tracePanel.selectedId = modelData.id }
+                            }
+                        }
+                    }
+                    GridLayout {
+                        visible: tracePanel.sel !== undefined
+                        columns: 2
+                        columnSpacing: 6
+                        Layout.fillWidth: true
+                        Text { text: "Delay offset"; color: Theme.muted; font.pixelSize: 11 }
+                        RowLayout {
+                            spacing: 2
+                            TextField {
+                                Layout.preferredWidth: 62
+                                text: tracePanel.sel ? Theme.num(tracePanel.sel.alignDelayMs, 2) : "0"
+                                validator: DoubleValidator {}
+                                onEditingFinished: tracePanel.setOffsets(parseFloat(text), tracePanel.sel.alignGainDb, tracePanel.sel.alignInvert)
+                            }
+                            Text { text: "ms"; color: Theme.muted; font.pixelSize: 11 }
+                            Repeater {
+                                model: [-1, -0.1, 0.1, 1]
+                                Button {
+                                    required property var modelData
+                                    text: (modelData > 0 ? "+" : "") + modelData; implicitWidth: 36
+                                    onClicked: tracePanel.setOffsets(tracePanel.sel.alignDelayMs + modelData, tracePanel.sel.alignGainDb, tracePanel.sel.alignInvert)
+                                }
+                            }
+                        }
+                        Text { text: "Gain offset"; color: Theme.muted; font.pixelSize: 11 }
+                        RowLayout {
+                            TextField {
+                                Layout.preferredWidth: 62
+                                text: tracePanel.sel ? Theme.num(tracePanel.sel.alignGainDb, 1) : "0"
+                                validator: DoubleValidator {}
+                                onEditingFinished: tracePanel.setOffsets(tracePanel.sel.alignDelayMs, parseFloat(text), tracePanel.sel.alignInvert)
+                            }
+                            Text { text: "dB"; color: Theme.muted; font.pixelSize: 11 }
+                            CheckBox {
+                                text: "invert"; checked: tracePanel.sel ? tracePanel.sel.alignInvert : false
+                                onToggled: tracePanel.setOffsets(tracePanel.sel.alignDelayMs, tracePanel.sel.alignGainDb, checked)
+                            }
+                            Button { text: "Reset"; onClicked: tracePanel.setOffsets(0, 0, false) }
+                        }
+                    }
+                }
+
+                // Alignment of two sources: main/sub, main/fill, main/delay (field audit R2-D1).
+                Panel {
+                    id: alignPanel
+                    title: "Align two sources"
+                    Layout.fillWidth: true
+                    visible: tracePanel.tfTraces.length >= 2
+                    property var result: ({})
+                    readonly property var names: tracePanel.tfTraces.map(t => t.name)
+                    function idAt(i) { return i >= 0 && i < tracePanel.tfTraces.length ? tracePanel.tfTraces[i].id : "" }
+                    Text {
+                        text: "Capture each source alone at the same position against the same reference, then find the delay and polarity that make them add best over the crossover region."
+                        color: Theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                    GridLayout {
+                        columns: 2
+                        columnSpacing: 6
+                        Layout.fillWidth: true
+                        Text { text: "A (reference)"; color: Theme.muted; font.pixelSize: 11 }
+                        ComboBox { id: alignA; Layout.fillWidth: true; model: alignPanel.names; currentIndex: 0 }
+                        Text { text: "B (to align)"; color: Theme.muted; font.pixelSize: 11 }
+                        ComboBox { id: alignB; Layout.fillWidth: true; model: alignPanel.names; currentIndex: Math.min(1, alignPanel.names.length - 1) }
+                        Text { text: "Job"; color: Theme.muted; font.pixelSize: 11 }
+                        ComboBox {
+                            id: alignJob
+                            Layout.fillWidth: true
+                            model: ["Subwoofer ↔ main (crossover ± ½ octave)", "Front fill ↔ main (500 Hz–4 kHz)", "Delay ↔ main (500 Hz–8 kHz)", "Custom band"]
+                            onActivated: {
+                                if (currentIndex === 0) { alignLo.text = Math.round(parseFloat(alignXo.text) / Math.SQRT2); alignHi.text = Math.round(parseFloat(alignXo.text) * Math.SQRT2); alignMax.text = "20" }
+                                if (currentIndex === 1) { alignLo.text = "500"; alignHi.text = "4000"; alignMax.text = "20" }
+                                if (currentIndex === 2) { alignLo.text = "500"; alignHi.text = "8000"; alignMax.text = "50" }
+                            }
+                        }
+                        Text { text: "Crossover"; color: Theme.muted; font.pixelSize: 11; visible: alignJob.currentIndex === 0 }
+                        RowLayout {
+                            visible: alignJob.currentIndex === 0
+                            TextField {
+                                id: alignXo; Layout.preferredWidth: 60; text: "90"; validator: DoubleValidator { bottom: 20; top: 500 }
+                                onEditingFinished: { alignLo.text = Math.round(parseFloat(text) / Math.SQRT2); alignHi.text = Math.round(parseFloat(text) * Math.SQRT2) }
+                            }
+                            Text { text: "Hz"; color: Theme.muted; font.pixelSize: 11 }
+                        }
+                        Text { text: "Band"; color: Theme.muted; font.pixelSize: 11 }
+                        RowLayout {
+                            TextField { id: alignLo; Layout.preferredWidth: 56; text: "64"; validator: DoubleValidator { bottom: 10; top: 20000 } }
+                            Text { text: "–"; color: Theme.muted }
+                            TextField { id: alignHi; Layout.preferredWidth: 60; text: "127"; validator: DoubleValidator { bottom: 20; top: 24000 } }
+                            Text { text: "Hz  ±"; color: Theme.muted; font.pixelSize: 11 }
+                            TextField { id: alignMax; Layout.preferredWidth: 40; text: "20"; validator: DoubleValidator { bottom: 1; top: 200 } }
+                            Text { text: "ms"; color: Theme.muted; font.pixelSize: 11 }
+                        }
+                        Text { text: "Polarity"; color: Theme.muted; font.pixelSize: 11 }
+                        CheckBox { id: alignPol; text: "may be inverted"; checked: true }
+                    }
+                    RowLayout {
+                        Button {
+                            text: "Find alignment"; font.bold: true
+                            enabled: alignA.currentIndex !== alignB.currentIndex
+                            onClicked: alignPanel.result = App.traces.align(alignPanel.idAt(alignA.currentIndex), alignPanel.idAt(alignB.currentIndex), parseFloat(alignLo.text), parseFloat(alignHi.text), parseFloat(alignMax.text), alignPol.checked)
+                        }
+                        Button {
+                            text: "Apply to B"
+                            enabled: alignPanel.result.ok === true
+                            ToolTip.text: "Sets B's delay offset and polarity on the trace (the measured data is not changed). Enter the same values in the processor, then re-measure both together to confirm."
+                            ToolTip.visible: hovered
+                            onClicked: {
+                                // the search ran with B's delay and polarity offsets cleared, so the result is absolute
+                                const b = tracePanel.tfTraces[alignB.currentIndex]
+                                App.traces.setAlignment(b.id, alignPanel.result.delayMs, b.alignGainDb, alignPanel.result.invert === true)
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Button { text: "Predicted sum"; enabled: alignA.currentIndex !== alignB.currentIndex; onClicked: win.notify(App.traces.combine(alignPanel.idAt(alignA.currentIndex), alignPanel.idAt(alignB.currentIndex), false)) }
+                        Button { text: "Difference A/B"; enabled: alignA.currentIndex !== alignB.currentIndex; onClicked: win.notify(App.traces.combine(alignPanel.idAt(alignA.currentIndex), alignPanel.idAt(alignB.currentIndex), true)) }
+                    }
+                    Text {
+                        visible: alignPanel.result.text !== undefined
+                        text: alignPanel.result.text || ""
+                        color: alignPanel.result.ok ? (alignPanel.result.efficiency >= 90 ? Theme.ok : Theme.warn) : Theme.alarm
+                        font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
+                    }
+                }
             }
         }
 
@@ -264,7 +463,7 @@ Item {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 3
                 title: "Phase"
                 view.source: page.tf; view.kind: PlotView.Phase
-                view.xMin: 20; view.xMax: 20000; view.yMin: -180; view.yMax: 180; view.yUnit: "deg"
+                view.xMin: 20; view.xMax: 20000; view.yMin: page.tf.unwrapPhase ? -1080 : -180; view.yMax: page.tf.unwrapPhase ? 360 : 180; view.yUnit: page.tf.unwrapPhase ? "deg, unwrapped" : "deg"
             }
             RowLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 3

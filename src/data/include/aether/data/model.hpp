@@ -39,6 +39,11 @@ struct Trace {
     double delayMs = 0.0;
     bool calibrated = false;     // magnitudes in dB SPL
     double offsetDb = 0.0;
+    // Alignment offsets (transfer functions): applied when the trace is drawn, summed or aligned; the measured
+    // data stays unchanged. Positive delay = this source later.
+    double alignDelayMs = 0.0;
+    double alignGainDb = 0.0;
+    bool alignInvert = false;
     nlohmann::json settings;     // engine configuration at capture time
     std::vector<double> freq;
     std::vector<float> magnitudeDb, phaseDeg, coherence, groupDelayMs;

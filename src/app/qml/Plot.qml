@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import Aether
 
 // PlotView with axis labels, title and cursor readout.
@@ -57,9 +58,37 @@ Item {
     }
 
     Text {
-        anchors { right: parent.right; top: parent.top; margins: 5 }
+        id: hint
+        anchors { right: saveButton.left; top: parent.top; margins: 5 }
         text: "wheel: zoom X · shift+wheel: zoom Y · drag: pan · double-click: reset"
         color: "#555c66"; font.pixelSize: 9
         visible: root.width > 620 && !view.cursorVisible
+    }
+
+    // Save the plot as a PNG for reports and messages (field audit R2-D6).
+    Text {
+        id: saveButton
+        anchors { right: parent.right; top: parent.top; rightMargin: 6; topMargin: 2 }
+        text: "PNG"
+        color: saveArea.containsMouse ? Theme.accent : "#6b737d"; font.pixelSize: 10; font.bold: true
+        MouseArea {
+            id: saveArea
+            anchors.fill: parent; anchors.margins: -4
+            hoverEnabled: true
+            onClicked: saveDialog.open()
+        }
+    }
+    FileDialog {
+        id: saveDialog
+        title: "Save " + (root.title || "plot") + " as PNG"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["PNG image (*.png)"]
+        onAccepted: {
+            const file = selectedFile
+            root.grabToImage(function(result) {
+                const ok = result.saveToFile(file.toString().replace(/^file:\/\/\//, ""))
+                if (typeof win !== "undefined") win.notify(ok ? "Saved " + file.toString().replace(/^file:\/\/\//, "") : "Could not save the image")
+            })
+        }
     }
 }

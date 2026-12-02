@@ -428,7 +428,10 @@ void TransferEngine::runDelayFinder(const ProcessContext& ctx) {
     // Use as much aligned history as available (power of two), up to 3x the search range; wait for at least
     // 2^15 samples (~0.7 s at 48 kHz). Across clocks the block is kept short (the delay moves during it).
     const std::int64_t avail = std::min(mapped - hm->begin(), rEnd - hr->begin());
-    const double span = crossClock_ ? std::max(65536.0, 1.25 * search * fs_) : std::max(65536.0, 3.0 * search * fs_);
+    // Repeated searches (tracking, drift probes) use a shorter block: the delay is already roughly known and the
+    // 2^19-point search per engine per second was the main cost of tracking (field audit round 2, backlog #12).
+    const bool shortBlock = crossClock_ || (trackDue && !requested);
+    const double span = shortBlock ? std::max(65536.0, 1.25 * search * fs_) : std::max(65536.0, 3.0 * search * fs_);
     std::size_t len = std::min<std::size_t>(dsp::nextPowerOfTwo(static_cast<std::size_t>(span)), hm->capacity() / 2);
     while (len > 32768 && static_cast<std::int64_t>(len) > avail) len /= 2;
     std::vector<float> r(len), m(len);

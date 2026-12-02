@@ -10,6 +10,9 @@ from what was simulated, read in the code, or not tested at all.
 Parts A–H describe AETHER as it was **before** the fixes. The [Fix verification](#fix-verification) section at the
 end records what was changed and how each change was retested.
 
+**Round 2** audited the build that came out of this round. It found a critical averaging defect (AUD-17) and
+added the alignment toolkit. It is reported in [FIELD_AUDIT_ROUND2.md](FIELD_AUDIT_ROUND2.md).
+
 ## How to read this report
 
 | Tag | Meaning |
@@ -581,6 +584,7 @@ Retested on 2 December 2026, after the fixes, with the same harness scenarios. T
 
 **Still open:**
 - **Alignment and data features:** D-1 (trace offsets and predicted sum for sub/main alignment), D-3 (unwrapped phase),
-  D-4 (global generator presets and named configurations), D-5 to D-8.
+  D-4 (global generator presets and named configurations), D-5 to D-8. D-1, D-3 and D-4 were built and verified in
+  [round 2](FIELD_AUDIT_ROUND2.md).
 - **Toolchain:** the MSVC build.
 - **Hardware:** everything in Part B marked [UNTESTED], above all real-hardware validation of all of the above.

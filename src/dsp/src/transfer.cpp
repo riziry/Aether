@@ -31,14 +31,18 @@ void TransferAccumulator::configure(std::size_t n, WindowType window, AverageMod
     pxy_.assign(nb, {});
     pxx_.assign(nb, 0.0);
     pyy_.assign(nb, 0.0);
-    axx_.configure(nb, mode, fifoFrames, alpha);
-    ayy_.configure(nb, mode, fifoFrames, alpha);
-    axy_.configure(nb, mode, fifoFrames, alpha);
+    // One FIFO layout for every averaged quantity: H = Gxy/Gxx and the coherence are ratios of averages and are
+    // only valid when all of them cover the same frames. The layout is sized for the largest element type.
+    const std::size_t budget = SpectralAverager<double>::kDefaultBudgetBytes;
+    const std::size_t slots = SpectralAverager<Complex>::fifoSlots(nb, sizeof(Complex), budget);
+    axx_.configure(nb, mode, fifoFrames, alpha, budget, slots);
+    ayy_.configure(nb, mode, fifoFrames, alpha, budget, slots);
+    axy_.configure(nb, mode, fifoFrames, alpha, budget, slots);
     if (averaging == TfAveraging::Polar) {
         db_.assign(nb, 0.0);
         ph_.assign(nb, {});
-        adb_.configure(nb, mode, fifoFrames, alpha);
-        aph_.configure(nb, mode, fifoFrames, alpha);
+        adb_.configure(nb, mode, fifoFrames, alpha, budget, slots);
+        aph_.configure(nb, mode, fifoFrames, alpha, budget, slots);
     } else {
         db_.clear();
         ph_.clear();

@@ -431,7 +431,11 @@ struct AudioEngine::Impl final : ProcessContext {
             std::lock_guard genLock(genMutex);
             std::lock_guard devLock(devMutex);
             for (auto& [gid, g] : generators) {
-                if (!g.enabled || std::find(devices.begin(), devices.end(), g.session) == devices.end()) continue;
+                if (std::find(devices.begin(), devices.end(), g.session) == devices.end()) continue;
+                // The internal reference of a lost output is no longer live (re-marked when its tap restarts).
+                if (g.refChannel != kNoChannel)
+                    if (auto ch = channels.find(g.refChannel); ch != channels.end()) ch->second->info.connected = false;
+                if (!g.enabled) continue;
                 g.enabled = false;
                 g.error = "muted: its output device was lost; re-enable it when the device is back";
                 if (auto out = outputs.find(g.session); out != outputs.end() && g.slot >= 0) out->second->mixer.setTarget(g.slot, 0.0f, 0);

@@ -53,7 +53,7 @@ spectra is power (RMS) averaging; averaging cross-spectra is vector averaging.
 | Mode | Definition | Notes |
 |---|---|---|
 | None | last frame | |
-| FIFO | mean of the last M frames | M as a count or derived from a time span ("time-based"). When M exceeds the memory budget, frames are summed in groups of `g = ceil(M/S)` (S ≤ 64 slots): the window then spans M to M+g−1 frames. The running sum is recomputed every 4·S pushes to cancel rounding drift. |
+| FIFO | mean of the last M frames | M as a count or derived from a time span ("time-based"). When M exceeds the memory budget, frames are summed in groups of `g = ceil(M/S)` (S ≤ 64 slots): the window then spans M to M+g−1 frames. The running sum is recomputed every 4·S pushes to cancel rounding drift. All averagers of one transfer-function accumulator (`Gxx`, `Gyy`, `Gxy` and the polar quantities) share one slot layout, sized for the largest element type. Otherwise the cross- and auto-spectra can cover different frames, and `H = Gxy/Gxx` becomes a ratio of averages over different frames. Field audit AUD-17 measured up to 6.3 dB of error at 192 kHz this way, with coherence still at 1.000. |
 | Exponential | `A_n = a·F_n + (1−a)·A_{n−1}`, `a = 1 − e^(−hop/τ)` | Until `1/a` frames have been seen the cumulative mean is used, so the average starts unbiased instead of ramping up from zero. |
 | Infinite | cumulative mean since reset | |
 
@@ -160,6 +160,49 @@ the TF page has presets:
 For a band-limited subwoofer the found delay is the impulse peak, which includes the crossover's group delay
 (LR4 at 90 Hz: about 5 ms). Align crossovers by phase, not by peak.
 
+## Alignment of two sources (`align.hpp`)
+
+**Common time base.** A captured trace stores its response after the delay compensation in use (`delayMs`). To
+compare or sum two traces, each is put back on the absolute time base of the reference signal (`responseOnGrid`):
+1. Interpolate on the target grid in log frequency: magnitude in dB; phase between neighbours by the shortest way
+   round.
+2. Apply `e^(−j2πf(captureDelay + offsetDelay))`, the offset gain and the polarity analytically.
+
+The TF page draws traces relative to the first visible trace's compensation, so their phases are comparable by eye.
+
+**Find alignment** (`findAlignment`) maximises the summed energy of A and the delayed B over the chosen band:
+- **Weights:** per point, `w = log2` of its band width, so linear (FFT-bin) and logarithmic grids weigh every
+  octave equally.
+- **Objective:** `E(τ, p) = Σ w (|A|² + |B|²) + 2p·S(τ)`, with `S(τ) = Σ w Re(A*·B·e^(−j2πfτ))` and polarity
+  `p = ±1`.
+- **Search:** τ is scanned over ±range in 0.01 ms steps for both polarities, then refined to 0.001 ms.
+- **Reported:**
+  - the delay and polarity;
+  - the efficiency `E / Σ w (|A|+|B|)²`, where 100 % is a perfect in-phase sum;
+  - the gain over the louder source alone;
+  - the energy-weighted remaining phase difference;
+  - the best solution at least half a period of the band centre away. A crossover often has a second, almost as
+    good, solution one period later; the next-best figure shows how distinct the choice is.
+
+**Predicted sum and difference** are complex: `A + B`, and `A / B`, which gives the level and phase difference.
+Their coherence is derived from the inputs' noise-to-signal power ratios `n = (1 − γ²)/γ²` (`combinedCoherence`):
+- **Sum:** `γ² = |A+B|² / (|A+B|² + n_A|A|² + n_B|B|²)`. The noises of separately captured sources are independent
+  and add in power, so a source far below the other hardly matters. Taking the weaker input's coherence would
+  condemn the sum wherever either source is out of band. A sum that cancels has coherence near 0.
+- **Ratio:** `γ² = 1 / (1 + n_A + n_B)`; the relative errors add.
+
+**Unwrapped phase display** (`unwrapForDisplay`):
+- **What is unwrapped:** only points where the source has signal (within 40 dB of the curve's peak and coherence
+  ≥ 30 %). Elsewhere the phase is noise, and unwrapping through it adds random whole turns to everything beyond.
+  Example: a subwoofer above its passband.
+- **Anchoring:** the first visible trace is shifted so that its shown point nearest 1 kHz lies in (−180°, 180°].
+  Without a trace, the first live curve is anchored this way.
+- **Matching:** every other curve is shifted by the whole number of turns that best matches the anchored curve
+  (octave-weighted mean difference) where both are shown. Sources in phase at the crossover therefore overlap
+  there, and a source a period late still shows by its different slope.
+- **Verified on simulated captures:** unwrapping every point and anchoring at 1 kHz placed the sub a whole number of
+  turns away from the main in 5 of 5 cases. This method keeps them within 1° through the crossover (test R2-D3).
+
 ## Impulse-response analysis (ISO 3382-1/-2 as reference)
 
 - **Onset**: first sample at −20 dB re the peak of `h²`.
@@ -184,6 +227,11 @@ For a band-limited subwoofer the found delay is the impulse peak, which includes
 - **ETC**: squared Hilbert envelope (analytic signal via FFT).
 - **Reflections**: local maxima of the ETC (±0.5 ms) after the direct sound above a threshold (default −30 dB re
   direct); level re direct, time after direct, path difference `c·Δt`.
+  - **Prominence:** a peak must also stand `reflectionProminenceDb` (default 12 dB) above the median ETC within ±5 ms,
+    on both sides; the larger of the two medians counts.
+  - **Why:** the envelope of a diffuse field almost never meets this, so its random peaks no longer fill the list
+    (field audit AUD-19: 20 entries, 17 of them false, became exactly the 3 real reflections).
+  - **0 dB** lists every local maximum.
 - **Propagation delay / distance**: peak time re the IR time origin × speed of sound (default 343.2 m/s, set from
   temperature on the Settings page). Single-channel methods include the playback/recording latency.
 - **Frequency-dependent window (FDW)**: at each frequency the IR is windowed to `cycles/f` seconds after the

@@ -75,6 +75,7 @@ struct IrAnalysisConfig {
     double earlyLateSplitMs = 80.0;
     double speedOfSound = 343.2;   // m/s
     double reflectionThresholdDb = -30.0;
+    double reflectionProminenceDb = 12.0;  // above the local (+-5 ms) median ETC; 0 = list every local maximum
     int maxReflections = 20;
     bool computeSti = true;
     StiConditions sti;

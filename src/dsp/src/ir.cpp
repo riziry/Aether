@@ -450,12 +450,17 @@ IrAnalysis analyzeImpulseResponse(std::span<const double> ir, double fs, const I
         if (energies.size() == 7) a.sti = computeStiFromEnergy(energies, fs, cfg.sti);
     }
 
-    // Reflections: local maxima of the ETC after the direct sound.
+    // Reflections: local maxima of the ETC after the direct sound that stand out from their surroundings. A peak
+    // must be at least `reflectionProminenceDb` above the median ETC within +-5 ms (direct sound and pre-delay
+    // excluded); the envelope of a diffuse field almost never does that, so it no longer floods the list.
     {
         const auto w = std::max<std::size_t>(1, static_cast<std::size_t>(std::llround(0.0005 * fs)));
+        const auto around = std::max<std::size_t>(w + 1, static_cast<std::size_t>(std::llround(0.005 * fs)));
         const std::size_t begin = pk + w;
         const std::size_t stop = etc.size();  // the level threshold, not the decay truncation, limits the search
         const double direct = etc[pk];
+        const double prominence = std::pow(10.0, cfg.reflectionProminenceDb / 10.0);
+        std::vector<double> local;
         std::vector<Reflection> found;
         for (std::size_t i = begin; i + w < stop; ++i) {
             const double v = etc[i];
@@ -465,6 +470,20 @@ IrAnalysis analyzeImpulseResponse(std::span<const double> ir, double fs, const I
             for (std::size_t j = i - w; j <= i + w && isMax; ++j)
                 if (j != i && etc[j] > v) isMax = false;
             if (!isMax) continue;
+            if (cfg.reflectionProminenceDb > 0.0) {
+                // It must stand out on both sides: the larger of the medians before and after the peak.
+                auto medianOf = [&](std::size_t from, std::size_t to) {
+                    local.assign(etc.begin() + static_cast<std::ptrdiff_t>(from), etc.begin() + static_cast<std::ptrdiff_t>(to));
+                    if (local.empty()) return 0.0;
+                    std::nth_element(local.begin(), local.begin() + static_cast<std::ptrdiff_t>(local.size() / 2), local.end());
+                    return local[local.size() / 2];
+                };
+                const std::size_t lo = std::max(begin, i > around ? i - around : 0);
+                const std::size_t hi = std::min(stop, i + around + 1);
+                const double before = i > lo + w ? medianOf(lo, i - w) : 0.0;
+                const double after = hi > i + w + 1 ? medianOf(i + w + 1, hi) : 0.0;
+                if (v < prominence * std::max(before, after)) continue;
+            }
             Reflection r;
             r.timeMs = (static_cast<double>(i) - static_cast<double>(pk)) * 1000.0 / fs;
             r.levelDb = lvl;

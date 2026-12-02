@@ -41,14 +41,21 @@ class SpectralAverager {
 public:
     static constexpr std::size_t kDefaultBudgetBytes = 8u << 20;
 
+    // FIFO ring slots for `bins` values of `elementSize` bytes within the memory budget (4 .. 64). Frames beyond
+    // the slot count are grouped (summed) per slot.
+    [[nodiscard]] static std::size_t fifoSlots(std::size_t bins, std::size_t elementSize, std::size_t budgetBytes = kDefaultBudgetBytes) {
+        return std::clamp<std::size_t>(budgetBytes / std::max<std::size_t>(1, bins * elementSize), 4, 64);
+    }
+
+    // forcedSlots > 0 fixes the FIFO layout. Averagers whose results are combined (Gxy / Gxx) must share one
+    // layout, otherwise they average different frames (field audit AUD-17). (Not named "slots": Qt macro.)
     void configure(std::size_t bins, AverageMode mode, std::size_t fifoFrames = 1, double alpha = 1.0,
-                   std::size_t budgetBytes = kDefaultBudgetBytes) {
+                   std::size_t budgetBytes = kDefaultBudgetBytes, std::size_t forcedSlots = 0) {
         bins_ = bins;
         mode_ = mode;
         alpha_ = std::clamp(alpha, 1e-9, 1.0);
         fifoFrames_ = std::max<std::size_t>(1, fifoFrames);
-        const std::size_t maxSlots =
-            std::clamp<std::size_t>(budgetBytes / std::max<std::size_t>(1, bins * sizeof(T)), 4, 64);
+        const std::size_t maxSlots = forcedSlots > 0 ? forcedSlots : fifoSlots(bins, sizeof(T), budgetBytes);
         slots_ = std::min(fifoFrames_, maxSlots);
         group_ = (fifoFrames_ + slots_ - 1) / slots_;
         state_.assign(bins, T{});

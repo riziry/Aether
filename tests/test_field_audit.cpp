@@ -5,10 +5,13 @@
 #include "aether/audio/file_backend.hpp"
 #include "aether/audio/ring_buffer.hpp"
 #include "aether/data/json_io.hpp"
+#include "aether/dsp/align.hpp"
+#include "aether/dsp/biquad.hpp"
 #include "aether/dsp/delay.hpp"
 #include "aether/dsp/generator.hpp"
 #include "aether/dsp/ir.hpp"
 #include "aether/dsp/random.hpp"
+#include "aether/dsp/spectrum.hpp"
 #include "aether/dsp/spl.hpp"
 #include "aether/dsp/transfer.hpp"
 #include "aether/dsp/truepeak.hpp"
@@ -191,6 +194,218 @@ TEST_CASE("AUD-06 per-frame fractional reference delay in the accumulator", "[au
         else
             CHECK(maxPh < 1.0);
     }
+}
+
+TEST_CASE("AUD-17 cross- and auto-spectra average the same frames", "[audit][dsp]") {
+    // y = 0.5 x, frames read time-aligned: every frame has H = 0.5 exactly, so any difference between the frame
+    // sets behind Gxy and Gxx shows up as a magnitude error.
+    auto check = [](double fs, std::size_t n, std::size_t fifo, double seconds, bool mtw) {
+        const auto xd = whiteNoise(static_cast<std::size_t>(fs * seconds), 17, 0.1);
+        std::vector<float> x(xd.begin(), xd.end()), y(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) y[i] = 0.5f * x[i];
+        dsp::TransferSpectra s;
+        auto run = [&](std::size_t size, std::size_t kLo, std::size_t kHi, std::size_t frames) {
+            dsp::TransferAccumulator acc;
+            acc.configure(size, dsp::WindowType::Hann, dsp::AverageMode::Fifo, frames, 1.0, dsp::TfAveraging::Vector);
+            for (std::size_t e = size; e <= x.size(); e += size / 2) acc.addFrame(x.data() + e - size, y.data() + e - size);
+            acc.appendSpectra(kLo, kHi, fs, s);
+        };
+        if (mtw) {
+            // the engine's layout: every window averages over the same time span as `fifo` frames of the longest
+            const auto w = dsp::designMultiTimeWindows(fs);
+            for (const auto& m : w) run(m.fftSize, std::max<std::size_t>(m.kLo, 1), m.kHi, std::max<std::size_t>(1, fifo * w.front().fftSize / m.fftSize));
+        } else {
+            run(n, 1, n / 2 + 1, fifo);
+        }
+        dsp::TransferCurves c;
+        dsp::deriveTransfer(s, {0.0, 0.0, false}, c);
+        double worst = 0.0;
+        for (std::size_t i = 0; i < c.freq.size(); ++i)
+            if (c.freq[i] >= 30.0 && c.freq[i] <= 20000.0) worst = std::max(worst, std::abs(c.magnitudeDb[i] - dsp::amplitudeToDb(0.5)));
+        return worst;
+    };
+    CHECK(check(48000.0, 32768, 32, 14.0, false) < 0.01);  // was 3.4 dB through the engine
+    CHECK(check(48000.0, 65536, 16, 16.0, false) < 0.01);  // was up to 4.7 dB
+    CHECK(check(48000.0, 0, 32, 16.0, true) < 0.01);       // MTW, FIFO 32: was 0.9 dB
+    CHECK(check(192000.0, 0, 8, 8.0, true) < 0.01);        // 192 kHz default MTW: was 6 dB
+}
+
+TEST_CASE("AUD-19 reflection list holds discrete reflections, not the diffuse tail", "[audit][dsp]") {
+    const std::size_t n = static_cast<std::size_t>(kFs * 1.5), t0 = 2000;
+    std::vector<double> h(n, 0.0);
+    const auto bg = whiteNoise(n, 31, dsp::dbToAmplitude(-70.0));
+    const auto diff = whiteNoise(n, 32, dsp::dbToAmplitude(-35.0));
+    for (std::size_t i = t0 + 480; i < n; ++i) h[i] += diff[i] * std::exp(-3.0 * std::log(10.0) * static_cast<double>(i - t0) / (0.8 * kFs));
+    for (std::size_t i = 0; i < n; ++i) h[i] += bg[i];
+    h[t0] += 1.0;
+    const std::pair<double, double> truth[] = {{5.0, -6.0}, {12.0, -10.0}, {25.0, -15.0}};
+    for (auto [ms, db] : truth) h[t0 + static_cast<std::size_t>(ms * kFs / 1000.0)] += dsp::dbToAmplitude(db);
+    dsp::IrAnalysisConfig cfg;
+    cfg.bandFraction = 0;
+    cfg.computeSti = false;
+    const auto a = dsp::analyzeImpulseResponse(h, kFs, cfg, 0);
+    REQUIRE(a.reflections.size() == 3);  // was 20, 17 of them diffuse-field peaks
+    for (std::size_t k = 0; k < 3; ++k) {
+        CHECK(a.reflections[k].timeMs == Approx(truth[k].first).margin(0.05));
+        CHECK(a.reflections[k].levelDb == Approx(truth[k].second).margin(0.6));
+    }
+}
+
+TEST_CASE("R2-D1 alignment of two sources on a common time base", "[audit][dsp]") {
+    // main = LR4 high-pass 90 Hz arriving at 20 ms; sub = LR4 low-pass 90 Hz arriving at 28 ms. Captured with
+    // different delay compensation (20 / 33 ms) on different grids; the exact answer is: main 8 ms later.
+    auto lp = dsp::butterworthLowpass(2, 90.0, kFs), hp = dsp::butterworthHighpass(2, 90.0, kFs);
+    auto capture = [&](bool sub, double captureMs, const std::vector<double>& grid, double sign, std::vector<float>& mag, std::vector<float>& ph) {
+        for (double f : grid) {
+            const auto l = lp.response(f, kFs), hh = hp.response(f, kFs);
+            const dsp::Complex v = sign * (sub ? l * l * std::polar(1.0, -dsp::kTwoPi * f * 0.028) : hh * hh * std::polar(1.0, -dsp::kTwoPi * f * 0.020)) *
+                                   std::polar(1.0, dsp::kTwoPi * f * captureMs * 1e-3);
+            mag.push_back(static_cast<float>(dsp::amplitudeToDb(std::abs(v))));
+            ph.push_back(static_cast<float>(dsp::radToDeg(std::arg(v))));
+        }
+    };
+    std::vector<double> gridA, gridB;
+    for (double x = 20.0; x <= 20000.0; x *= std::pow(2.0, 1.0 / 24.0)) gridA.push_back(x);
+    for (int k = 7; k <= 6827; ++k) gridB.push_back(k * kFs / 16384.0);
+    for (double sign : {1.0, -1.0}) {  // the second run has the sub wired with inverted polarity
+        std::vector<float> ma, pa, mb, pb;
+        capture(false, 20.0, gridA, 1.0, ma, pa);
+        capture(true, 33.0, gridB, sign, mb, pb);
+        const dsp::SourceResponse A{gridA, ma, pa, 20.0}, B{gridB, mb, pb, 33.0};
+        const auto ra = dsp::responseOnGrid(A, gridA), rb = dsp::responseOnGrid(B, gridA);
+        const auto r = dsp::findAlignment(gridA, ra, rb, 64.0, 127.0, 20.0, true);
+        INFO("sub polarity sign " << sign);
+        REQUIRE(r.valid);
+        CHECK(r.delayMs == Approx(-8.0).margin(0.01));  // B must come 8 ms earlier = delay the main by 8 ms
+        CHECK(r.invert == (sign < 0));
+        CHECK(r.efficiencyPercent > 99.5);
+        // the predicted sum with the found correction is flat (LR4 sums to an all-pass)
+        const dsp::SourceResponse Bc{gridB, mb, pb, 33.0, r.delayMs, 0.0, r.invert};
+        const auto rbc = dsp::responseOnGrid(Bc, gridA);
+        for (std::size_t i = 0; i < gridA.size(); ++i)
+            if (gridA[i] > 30.0 && gridA[i] < 300.0) CHECK(dsp::amplitudeToDb(std::abs(ra[i] + rbc[i])) == Approx(0.0).margin(0.05));
+    }
+}
+
+TEST_CASE("R2-D3 unwrapped phase is not thrown off by out-of-band noise", "[audit][dsp]") {
+    // Simulated captures on a 16K FFT grid: main = LR4 high-pass 90 Hz, sub = LR4 low-pass 90 Hz, aligned (in
+    // phase through the crossover). Where a source has no output its measured phase is noise: the sub above
+    // 400 Hz, the main below 30 Hz (random phase, -50 dB, coherence 0.1; a few noise bins reach -35 dB).
+    auto lp = dsp::butterworthLowpass(2, 90.0, kFs), hp = dsp::butterworthHighpass(2, 90.0, kFs);
+    std::vector<double> grid;
+    for (int k = 7; k <= 6827; ++k) grid.push_back(k * kFs / 16384.0);
+    const std::size_t n = grid.size();
+    auto nearest = [&](double f) {
+        return static_cast<std::size_t>(std::lower_bound(grid.begin(), grid.end(), f) - grid.begin());
+    };
+    // the method used before: unwrap every point, then shift so the value at 1 kHz lies in (-180, 180]
+    auto oldMethod = [&](const std::vector<double>& deg) {
+        std::vector<double> rad(n);
+        for (std::size_t i = 0; i < n; ++i) rad[i] = dsp::degToRad(deg[i]);
+        auto u = dsp::unwrapPhase(rad);
+        const std::size_t k = nearest(1000.0);
+        const double shift = dsp::kTwoPi * std::round((dsp::wrapPhase(u[k]) - u[k]) / dsp::kTwoPi);
+        for (auto& v : u) v = dsp::radToDeg(v + shift);
+        return u;
+    };
+    int oldWrong = 0;
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) {
+        dsp::Random rnd(seed);
+        std::vector<double> mainDeg(n), subDeg(n);
+        std::vector<bool> mainValid(n), subValid(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double f = grid[i];
+            const auto l = lp.response(f, kFs), h = hp.response(f, kFs);
+            auto source = [&](dsp::Complex v, bool noise, std::vector<double>& deg, std::vector<bool>& valid) {
+                double magDb = dsp::amplitudeToDb(std::abs(v)), coh = 0.98;
+                deg[i] = dsp::radToDeg(std::arg(v));
+                if (noise) {
+                    magDb = rnd.uniform() < 0.02 ? -35.0 : -50.0;
+                    coh = 0.1;
+                    deg[i] = rnd.uniform() * 360.0 - 180.0;
+                }
+                valid[i] = magDb >= -40.0 && coh >= 0.3;  // the app's rule: within 40 dB of the peak, coherence >= 30 %
+            };
+            source(h * h, f < 30.0, mainDeg, mainValid);
+            source(l * l, f > 400.0, subDeg, subValid);
+        }
+        const auto oldMain = oldMethod(mainDeg), oldSub = oldMethod(subDeg);
+        const std::size_t k90 = nearest(90.0);
+        if (std::abs(oldSub[k90] - oldMain[k90]) > 359.0) ++oldWrong;
+
+        const dsp::PhaseCurve mainCurve{grid, dsp::unwrapForDisplay(grid, mainDeg, mainValid)};
+        const auto sub = dsp::unwrapForDisplay(grid, subDeg, subValid, 1000.0, &mainCurve);
+        INFO("seed " << seed);
+        CHECK(std::abs(mainCurve.deg[nearest(1000.0)]) <= 180.0);  // anchored at 1 kHz
+        for (std::size_t i = 0; i < n; ++i) {
+            CHECK(std::isfinite(sub[i]) == subValid[i]);  // noise is not drawn
+            if (grid[i] >= 64.0 && grid[i] <= 127.0) CHECK(sub[i] == Approx(mainCurve.deg[i]).margin(1.0));  // in phase -> overlap
+        }
+        // alone (no reference), the sub is anchored at its shown point nearest 1 kHz
+        const auto alone = dsp::unwrapForDisplay(grid, subDeg, subValid);
+        std::size_t top = 0;
+        for (std::size_t i = 0; i < n; ++i)
+            if (subValid[i]) top = i;
+        CHECK(grid[top] < 400.0);
+        CHECK(std::abs(alone[top]) <= 180.0);
+    }
+    INFO("the old method put the sub a whole number of turns away from the main in " << oldWrong << " of 5 runs");
+    CHECK(oldWrong >= 3);
+}
+
+TEST_CASE("R2-D3b a predicted sum's coherence follows the louder source", "[audit][dsp]") {
+    // H1 capture with 16 averages: in band coherence 0.99; a source with no output there reads ~1/16 at -60 dB.
+    const dsp::Complex main{1.0, 0.0}, subOutOfBand = std::polar(dsp::dbToAmplitude(-60.0), 1.0);
+    const double sumCoh = dsp::combinedCoherence(main, subOutOfBand, 0.99, 1.0 / 16.0, false);
+    CHECK(sumCoh > 0.98);                    // the rule used before (the weaker input) gave 0.0625
+    CHECK(sumCoh <= 0.99);                   // never better than the input that carries the sum
+    // two equal in-phase sources captured separately: the signals add in amplitude, the independent noises in
+    // power, so the signal-to-noise ratio doubles (4 -> 8, coherence 0.8 -> 8/9)
+    CHECK(dsp::combinedCoherence(main, main, 0.8, 0.8, false) == Approx(8.0 / 9.0).margin(1e-9));
+    // a sum that cancels is noise
+    CHECK(dsp::combinedCoherence(main, -main, 0.95, 0.95, false) < 1e-9);
+    // a ratio: the relative errors add (both 0.5 -> noise-to-signal 1 + 1 -> 1/3)
+    CHECK(dsp::combinedCoherence(main, main, 0.5, 0.5, true) == Approx(1.0 / 3.0).margin(1e-9));
+    CHECK(dsp::combinedCoherence(main, main, 1.0, 1.0, true) == Approx(1.0));
+}
+
+TEST_CASE("R2-D7 tone level does not depend on where the tone falls between bins", "[audit][dsp]") {
+    // A -20 dBFS tone (AES17) anywhere between two bins: the RTA line level scallops (Hann: -1.42 dB half a bin
+    // off), the tone level (power of the whole main lobe) does not.
+    const std::size_t n = 16384;
+    const double df = kFs / static_cast<double>(n);
+    for (auto w : {dsp::WindowType::Hann, dsp::WindowType::BlackmanHarris, dsp::WindowType::FlatTop}) {
+        dsp::FrameSpectrum spec(n, w);
+        std::vector<double> x(n), p(spec.bins());
+        double worstLine = 0.0;
+        for (double offset : {0.0, 0.125, 0.25, 0.375, 0.5}) {
+            const double f = (683.0 + offset) * df;  // about 2 kHz
+            for (std::size_t i = 0; i < n; ++i) x[i] = dsp::dbToAmplitude(-20.0) * std::sin(dsp::kTwoPi * f * static_cast<double>(i) / kFs + 0.3);
+            spec.power(x.data(), p.data());
+            const auto h = dsp::analyzeHarmonics(p, kFs, w);
+            REQUIRE(h.valid);
+            INFO(dsp::windowName(w) << ", offset " << offset << " bin");
+            CHECK(dsp::meanSquareToDbfs(h.fundamentalPower) == Approx(-20.0).margin(0.02));
+            CHECK(h.fundamentalHz == Approx(f).margin(0.2 * df));
+            const double line = dsp::meanSquareToDbfs(*std::max_element(p.begin(), p.end()) * spec.sineCorrection());
+            worstLine = std::min(worstLine, line + 20.0);
+        }
+        if (w == dsp::WindowType::Hann) CHECK(worstLine < -1.3);  // the line level the readout replaces
+    }
+}
+
+TEST_CASE("R2-D1 trace alignment offsets survive a save", "[audit][data]") {
+    data::Trace t;
+    t.id = "x";
+    t.kind = data::TraceKind::Transfer;
+    t.alignDelayMs = -8.25;
+    t.alignGainDb = 1.5;
+    t.alignInvert = true;
+    data::Trace back;
+    data::fromJson(data::toJson(t, false), back);
+    CHECK(back.alignDelayMs == -8.25);
+    CHECK(back.alignGainDb == 1.5);
+    CHECK(back.alignInvert);
 }
 
 TEST_CASE("AUD-15/16 partial settings updates keep the other settings", "[audit][data]") {

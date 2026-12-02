@@ -151,8 +151,9 @@ Item {
                         required property var modelData
                         width: ListView.view.width
                         Text { text: modelData.name; color: Theme.text; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Text { text: modelData.started + (modelData.stopped ? " → " + modelData.stopped.substr(11) : " (open)"); color: Theme.muted; font.pixelSize: 10 }
+                        Text { text: modelData.startedLocal + (modelData.stoppedLocal ? " → " + modelData.stoppedLocal : " (open)"); color: Theme.muted; font.pixelSize: 10 }
                         RowLayout {
+                            ToolButton { text: "View"; font.bold: true; onClicked: page.spl.viewLog(modelData.id) }
                             ToolButton { text: "Verify"; onClicked: { var r = page.spl.verifyLog(modelData.id); win.notify((r.ok ? "Integrity OK: " : "INTEGRITY FAILED: ") + r.message) } }
                             ToolButton { text: "CSV"; onClicked: { page.exportLogId = modelData.id; page.exportFormat = "csv"; exportDlg.open() } }
                             ToolButton { text: "JSON"; onClicked: { page.exportLogId = modelData.id; page.exportFormat = "json"; exportDlg.open() } }
@@ -178,12 +179,48 @@ Item {
                 }
                 Text { visible: page.spl.meters.length === 0; text: "Add a meter for an input channel. Calibrate the input on the Calibration page to read dB SPL."; color: Theme.muted; padding: 20 }
             }
+            // Stored-log viewer: summary, coverage, integrity and events of the log shown in the interval chart.
+            Rectangle {
+                id: logView
+                readonly property var v: page.spl.viewedLog
+                visible: v.name !== undefined
+                Layout.fillWidth: true
+                implicitHeight: logCol.implicitHeight + 16
+                radius: 4; color: Theme.panelAlt; border.color: Theme.accent
+                ColumnLayout {
+                    id: logCol
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8
+                    spacing: 2
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "Stored log: " + (logView.v.name || "") + "  (" + (logView.v.started || "") + " → " + (logView.v.stopped || "") + ")"; color: Theme.text; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Button { text: "Back to live"; onClicked: page.spl.viewLog(-1) }
+                    }
+                    Text { text: logView.v.summary || ""; color: Theme.text; font.pixelSize: 12 }
+                    Text { text: "Coverage: " + (logView.v.coverage || "") + " · " + (logView.v.integrity || ""); color: logView.v.integrityOk === false || (logView.v.coverage || "").indexOf("outage") >= 0 ? Theme.warn : Theme.muted; font.pixelSize: 11 }
+                    Repeater {
+                        model: (logView.v.events || []).slice(0, 8)
+                        Text { required property var modelData; text: modelData.time + "  " + modelData.type + (modelData.text ? ": " + modelData.text : ""); color: modelData.type === "alarm" || modelData.type === "input-lost" ? Theme.alarm : Theme.muted; font.pixelSize: 10; font.family: Theme.mono; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+                    Text { visible: (logView.v.events || []).length > 8; text: "… " + ((logView.v.events || []).length - 8) + " more events in the CSV/PDF export"; color: Theme.muted; font.pixelSize: 10 }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredHeight: 2
                 Plot { Layout.fillWidth: true; Layout.fillHeight: true; title: "LAF, last 10 minutes"; view.source: page.spl; view.kind: PlotView.SplHistory; view.logX: false; view.xMin: -10; view.xMax: 0; view.yMin: page.anyCalibrated ? 30 : -100; view.yMax: page.anyCalibrated ? 120 : 0; view.xUnit: "min"; view.yUnit: page.anyCalibrated ? "dB SPL" : "dBFS" }
-                Plot { Layout.fillWidth: true; Layout.fillHeight: true; title: "LAeq per log interval"; view.source: page.spl; view.kind: PlotView.Histogram; view.logX: false; view.xMin: 0; view.xMax: 60; view.yMin: page.anyCalibrated ? 30 : -100; view.yMax: page.anyCalibrated ? 120 : 0; view.xUnit: "min"; view.yUnit: page.anyCalibrated ? "dB SPL" : "dBFS" }
+                Plot {
+                    readonly property bool stored: logView.visible
+                    readonly property bool storedCal: stored && logView.v.unit === "dB SPL"
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    title: stored ? "Stored log: LAeq (blue) and LAFmax (orange) per interval" : "LAeq per log interval"
+                    view.source: page.spl; view.kind: PlotView.Histogram; view.logX: false
+                    view.xMin: 0; view.xMax: stored ? Math.max(1, logView.v.durationMinutes) : 60
+                    view.yMin: (stored ? storedCal : page.anyCalibrated) ? 30 : -100
+                    view.yMax: (stored ? storedCal : page.anyCalibrated) ? 130 : 0
+                    view.xUnit: "min"; view.yUnit: (stored ? storedCal : page.anyCalibrated) ? "dB SPL" : "dBFS"
+                }
             }
         }
     }

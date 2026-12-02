@@ -141,7 +141,11 @@ Item {
                 Text {
                     visible: page.rta.readout.thdPercent !== undefined
                     text: "THD " + Theme.num(page.rta.readout.thdPercent, 3) + " %   THD+N " + Theme.num(page.rta.readout.thdnPercent, 3) + " %\nfundamental " + Theme.hz(page.rta.readout.fundamental)
+                          + " · tone " + Theme.num(page.rta.readout.toneLevel, 2) + " " + page.rta.readout.unit
                     color: Theme.text; font.pixelSize: 11; font.family: Theme.mono
+                    ToolTip.text: "Tone level: power of the fundamental's whole spectral peak (Z-weighted). Unlike the line\nlevel it does not depend on where the tone falls between FFT bins: use it for tone level checks."
+                    ToolTip.visible: toneHover.hovered
+                    HoverHandler { id: toneHover }
                 }
                 Text {
                     text: page.rta.readout.fft ? "FFT " + page.rta.readout.fft + " · Δf " + Theme.num(page.rta.readout.resolution, 2) + " Hz · " + page.rta.readout.frames + " frames" : "no data"

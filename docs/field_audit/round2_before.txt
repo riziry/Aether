@@ -1,0 +1,75 @@
+AETHER field audit round 2 - pre-fix run (2026-12-03 00:32)
+S20 Sample rates through the engine: TF loopback (gain 0.5, 1 ms, -100 dBFS noise), MTW, FIFO 8
+    44100 Hz: 297 points up to 22050 Hz; 30 Hz-17.6 kHz max|err| 0.000 dB / 0.00 deg, coherence min 1.0000; analysis load 9.2 %, overflows 0
+    48000 Hz: 298 points up to 24000 Hz; 30 Hz-19.2 kHz max|err| 0.000 dB / 0.00 deg, coherence min 1.0000; analysis load 11.3 %, overflows 0
+    96000 Hz: 328 points up to 48000 Hz; 30 Hz-38.4 kHz max|err| 0.000 dB / 0.00 deg, coherence min 1.0000; analysis load 22.0 %, overflows 0
+   192000 Hz: 358 points up to 96000 Hz; 30 Hz-76.8 kHz max|err| 6.267 dB / 0.00 deg, coherence min 0.6877; analysis load 43.1 %, overflows 0
+        0.0- 20.0 kHz: max|err| 6.267 dB, coherence min 0.6877
+       20.0- 40.0 kHz: max|err| 0.000 dB, coherence min 1.0000
+       40.0- 76.8 kHz: max|err| 0.000 dB, coherence min 1.0000
+      reference level -20.4 dBFS, frames 8
+          64.45 Hz: |H| +0.25 dB, coherence 1.000
+         111.33 Hz: |H| -2.86 dB, coherence 1.000
+         114.26 Hz: |H| -2.93 dB, coherence 1.000
+          49.80 Hz: |H| -3.03 dB, coherence 1.000
+         298.83 Hz: |H| -3.06 dB, coherence 1.000
+         257.81 Hz: |H| -3.85 dB, coherence 1.000
+
+S21 Buffer sizes through the engine (48 kHz): TF loopback accuracy, stream health, reported latency
+      64 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 1.3/1.3 ms
+     128 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 2.7/2.7 ms
+     512 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 10.7/10.7 ms
+    1024 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 21.3/21.3 ms
+    2048 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 42.7/42.7 ms
+    4096 frames: TF max|err| 0.000 dB, coherence min 1.0000; input overflows 0, input xruns 0, output xruns 0, latency in/out 85.3/85.3 ms
+
+S22 Channel mapping on an 8-channel device: input k = (1 - 0.1 k) x output 1 delayed by k ms; one TF per channel
+   input 2: found 1.000 ms (expected 1.000), |H| at 1 kHz -0.92 dB (expected -0.92) ok
+   input 3: found 2.000 ms (expected 2.000), |H| at 1 kHz -1.94 dB (expected -1.94) ok
+   input 4: found 3.000 ms (expected 3.000), |H| at 1 kHz -3.10 dB (expected -3.10) ok
+   input 5: found 4.000 ms (expected 4.000), |H| at 1 kHz -4.44 dB (expected -4.44) ok
+   input 6: found 5.000 ms (expected 5.000), |H| at 1 kHz -6.02 dB (expected -6.02) ok
+   input 7: found 6.000 ms (expected 6.000), |H| at 1 kHz -7.96 dB (expected -7.96) ok
+   input 8: found 7.000 ms (expected 7.000), |H| at 1 kHz -10.46 dB (expected -10.46) ok
+   7 of 7 channels mapped correctly
+
+S23 SPL linearity and integration timing (offline, 1 kHz tones, A weighting ~0 dB at 1 kHz)
+   gain linearity (input dBFS -> LAF): -10.0->-10.00 -30.0->-30.00 -50.0->-50.00 -70.0->-70.00 -90.0->-90.00
+   LAeq of 10 s at -10 / 10 s at -30 dBFS, 60 s: -12.97 dB (expected -12.97)
+   20 s at -20, 40 s at -30, 40 s at -40 dBFS: L10 -20.05 (exp -20), L50 -30.05 (exp -30), L90 -40.05 (exp -40)
+   decay after a step down: LAF 34.7 dB/s (IEC 61672: 34.7), LAS 4.34 dB/s (4.34)
+
+S24 Sub/main alignment: main = LR4 high-pass 90 Hz, sub = LR4 low-pass 90 Hz arriving 8 ms later (both TFs measured
+    against the same reference with the main's delay compensated). Exact optimum by brute force over -20..+20 ms.
+   exact optimum: delay the main by +8.00 ms, polarity normal; summed level at 91 Hz -0.00 dB (each source alone -5.81 dB)
+   AETHER: no alignment tool (traces can only be overlaid; no offsets, sum or phase difference)
+
+S25 Troubleshooting: polarity inversion and a large uncompensated delay (offline)
+   inverted measurement: delay finder 2.000 ms, polarity reported INVERTED; TF phase after delay compensation +179.2 deg
+   uncompensated  20.0 ms with FFT 8K (170 ms window): mean coherence 100 Hz-10 kHz 0.84
+   uncompensated  60.0 ms with FFT 8K (170 ms window): mean coherence 100 Hz-10 kHz 0.27
+   uncompensated 120.0 ms with FFT 8K (170 ms window): mean coherence 100 Hz-10 kHz 0.12
+   AETHER: low coherence is only shown as a number in the status line; no warning or 'find delay' hint
+
+S26 Large trace library: 500 TF traces (2048 points each) saved and loaded as a session; average of 100 traces
+   save ok in 588 ms (106.6 MB), load ok in 3084 ms (500 traces back), average of 100 in 124 ms
+
+S27 IR reflections: direct sound + reflections at +5 ms (-6 dB), +12 ms (-10 dB), +25 ms (-15 dB), diffuse tail RT 0.8 s at
+    -35 dB, noise -70 dB
+   direct at 41.667 ms (true 41.667); reflections: +5.00 ms -6.0 dB; +10.71 ms -27.0 dB; +12.00 ms -10.1 dB; +13.85 ms -26.3 dB; +14.69 ms -26.8 dB; +16.38 ms -24.9 dB; +17.48 ms -26.9 dB; +20.02 ms -27.6 dB; +23.75 ms -26.1 dB; +24.42 ms -26.8 dB; +25.00 ms -14.7 dB; +25.83 ms -28.1 dB; +26.90 ms -27.6 dB; +28.06 ms -27.6 dB; +29.52 ms -25.0 dB; +30.83 ms -28.2 dB; +33.60 ms -25.3 dB; +36.88 ms -27.8 dB; +44.69 ms -27.4 dB; +65.42 ms -27.9 dB;
+
+S20b at 48 kHz (FIFO length sweep):
+   MTW, FIFO 8                 : 30 Hz-20 kHz max|err| 0.000 dB at 644.5 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   MTW, FIFO 16                : 30 Hz-20 kHz max|err| 0.000 dB at 152.3 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   MTW, FIFO 32                : 30 Hz-20 kHz max|err| 0.883 dB at 172.9 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   MTW, FIFO 64                : 30 Hz-20 kHz max|err| 0.408 dB at 120.1 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   FFT 32768, FIFO 32          : 30 Hz-20 kHz max|err| 3.372 dB at 18298.8 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   FFT 65536, FIFO 16          : 30 Hz-20 kHz max|err| 0.004 dB at 15958.7 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+done
+S20b at 192 kHz:
+   MTW, gate -90, FIFO 8       : 30 Hz-20 kHz max|err| 4.992 dB at 263.7 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   MTW, gate off, FIFO 8       : 30 Hz-20 kHz max|err| 4.770 dB at 263.7 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   MTW, gate off, Infinite     : 30 Hz-20 kHz max|err| 0.000 dB at 41.0 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   FFT 65536, gate off, FIFO 8 : 30 Hz-20 kHz max|err| 0.003 dB at 16051.8 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+   FFT 16384, gate off, FIFO 8 : 30 Hz-20 kHz max|err| 0.002 dB at 16488.3 Hz (coherence 1.000); input xruns 0, overflows 0, output xruns 0
+done

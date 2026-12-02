@@ -321,6 +321,9 @@ json toJson(const Trace& t, bool includeIr) {
               {"delayMs", t.delayMs},
               {"calibrated", t.calibrated},
               {"offsetDb", t.offsetDb},
+              {"alignDelayMs", t.alignDelayMs},
+              {"alignGainDb", t.alignGainDb},
+              {"alignInvert", t.alignInvert},
               {"settings", t.settings},
               {"freq", t.freq},
               {"magnitudeDb", t.magnitudeDb},
@@ -351,6 +354,9 @@ void fromJson(const json& j, Trace& t) {
     get(j, "delayMs", t.delayMs);
     get(j, "calibrated", t.calibrated);
     get(j, "offsetDb", t.offsetDb);
+    get(j, "alignDelayMs", t.alignDelayMs);
+    get(j, "alignGainDb", t.alignGainDb);
+    get(j, "alignInvert", t.alignInvert);
     if (auto it = j.find("settings"); it != j.end()) t.settings = *it;
     get(j, "freq", t.freq);
     get(j, "magnitudeDb", t.magnitudeDb);

@@ -63,7 +63,9 @@ To make `build/<preset>/bin` runnable outside the build environment, run `script
 2. **Calibration**: fit an acoustic calibrator, *Measure*, *Apply*. Uncalibrated inputs are shown in dBFS only.
 3. **RTA / Spectrograph / Transfer Function / SPL**: add engines for any input channels; every control on these
    pages drives the running engines directly. *Capture* stores traces; traces and targets are managed on the
-   *Traces, Targets & Library* page.
+   *Traces, Targets & Library* page, and the TF page has its own *Captured traces* panel. The TF page's presets set
+   FFT, smoothing, averaging and delay-finder band for a job in one click: *Mains*, *Subwoofer*, *Front fill*,
+   *Delay tower*, *Room LF*, *Quick look*. Your own presets, and generator presets, are kept across sessions.
 4. **Signal Generator**: always starts switched off at -30 dBFS. Choose the output device and channels first;
    *Enable output* fades in. **EMERGENCY STOP** (toolbar, `Ctrl+Shift+M`, `Pause`, `F12`, or remotely) mutes all
    outputs within about 2 ms. If the output device is lost (unplugged, driver reset) its generators are muted and
@@ -75,9 +77,31 @@ To make `build/<preset>/bin` runnable outside the build environment, run `script
 - *REFERENCE LOST* or *MEASUREMENT LOST*: a transfer-function input is below the signal gate, −90 dBFS by default.
   Averaging pauses, so the trace keeps the last valid data.
 
+An amber *LOW COHERENCE* banner appears when a transfer function stays below 60 % coherence for 3 s. It names a
+delay mismatch when the delay finder disagrees with the compensation in use. Low-coherence captures carry a quality
+note.
+
 Frozen traces are drawn faint and dashed. SPL logs record input outages as events, and reports state the coverage.
 When reference and measurement come from different devices, the TF page shows the clock drift. AETHER measures that
 drift and compensates it frame by frame.
+
+**Aligning two sources** (sub to main, fill to main, delay to main), on the TF page:
+1. Choose the job's preset. Measure each source alone at the same microphone position, against the same reference,
+   and capture each one.
+2. In *Align two sources*, pick A (the reference source) and B, the job and the crossover, then *Find alignment*.
+   AETHER reports:
+   - the delay and polarity that give the best sum over the crossover band;
+   - how close that sum comes to a perfect in-phase sum;
+   - the next-best solution, about a period away.
+3. *Apply to B* draws the offset on B's trace. *Predicted sum* and *Difference A/B* add the expected combined
+   response and the level/phase difference as new traces. Traces captured with different delay compensation are
+   compared on a common time base. The *unwrapped* phase view shows the slopes through the crossover; it draws
+   each source only where it has signal.
+4. Enter the delay and polarity in the processor, then measure both sources together: the prediction is not a
+   measurement.
+
+**SPL logs** can be reviewed in the app: *View* on a stored log shows its summary, coverage, hash-chain check,
+events, and an LAeq/LAFmax chart with gaps where the input was lost. Every plot has a *PNG* button for reports.
 
 **Keys** (F1 shows them):
 
@@ -119,12 +143,19 @@ aether-cli log-verify %LOCALAPPDATA%\AETHER\library.db
 returns on input 1 directly and on input 2 through a known test network (band-pass, 1.5 ms delay, -10 dB
 reflection at +5 ms).
 - `--demo-script` opens it and starts one engine of each kind.
-- `--demo-fault unplug@N` or `--demo-fault refcut@N` removes the cable, or silences its reference channel, after N
-  seconds.
+- `--demo-fault kind@N` injects a fault after N seconds:
+  - `unplug` removes the cable;
+  - `refcut` silences its reference channel;
+  - `flap` removes the cable for 3 s;
+  - `misdelay` sets a wrong 60 ms delay on the first TF engine.
+- `--demo-cal <dB>` applies a manual calibration to the cable's input 2. `--demo-log` records a short SPL log and
+  opens it in the stored-log viewer.
+- `--demo-align` loads a synthetic main and sub capture, with a measurement floor like a real capture, and aligns
+  them. `--demo-unwrap` shows the TF phase unwrapped.
 - `--shot page:file.png[,...]` renders pages offscreen to PNG files.
 
-Nothing is played through real hardware in these modes, and they keep their own workspace copy
-(`recovery-test`), separate from yours.
+Nothing is played through real hardware in these modes. They keep their own workspace copy (`recovery-test`) and
+library (`library-test.db`), and they do not change your settings or presets.
 
 `tools/field_audit.cpp` (`aether-audit [scenario]`) runs the simulated field-audit scenarios with known answers. See
-[docs/FIELD_AUDIT.md](docs/FIELD_AUDIT.md).
+[docs/FIELD_AUDIT.md](docs/FIELD_AUDIT.md) and [docs/FIELD_AUDIT_ROUND2.md](docs/FIELD_AUDIT_ROUND2.md).

@@ -6,6 +6,7 @@
 #include "aether/dsp/octave.hpp"
 
 #include <QDateTime>
+#include <QSettings>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPdfWriter>
@@ -259,8 +260,90 @@ void SplController::tick() {
     emit curvesChanged();
 }
 
+void SplController::viewLog(qint64 id) {
+    viewedLog_.clear();
+    viewedLaeq_.clear();
+    viewedLafMax_.clear();
+    if (id >= 0) {
+        app_->splLogger().flush();
+        const auto info = app_->library().splLog(id);
+        if (info) {
+            const auto entries = app_->library().splEntries(id);
+            const auto integrity = app_->library().verifySplLog(id);
+            QDateTime start;
+            double sumA = 0, secs = 0, maxF = -1e9, maxPk = -1e9, gapSecs = 0, minutes = 0;
+            int records = 0, gaps = 0;
+            QVariantList events;
+            for (const auto& e : entries) {
+                const auto t = QDateTime::fromString(q(e.timeUtc), Qt::ISODate);
+                if (!start.isValid() && t.isValid()) start = t;
+                const double m = start.isValid() && t.isValid() ? static_cast<double>(start.msecsTo(t)) / 60000.0 : minutes;
+                if (e.type == "record") {
+                    viewedLaeq_.emplace_back(m, e.laeq);
+                    viewedLafMax_.emplace_back(m, e.lafMax);
+                    sumA += e.seconds * std::pow(10.0, e.laeq / 10.0);
+                    secs += e.seconds;
+                    maxF = std::max(maxF, e.lafMax);
+                    maxPk = std::max(maxPk, e.lcpk);
+                    ++records;
+                    minutes = m;
+                    continue;
+                }
+                if (e.type == "input-lost") {
+                    ++gaps;
+                    viewedLaeq_.emplace_back(m, std::numeric_limits<double>::quiet_NaN());  // break the line at outages
+                    viewedLafMax_.emplace_back(m, std::numeric_limits<double>::quiet_NaN());
+                }
+                if (e.type == "input-restored") gapSecs += e.level;
+                QVariantMap ev;
+                ev["time"] = t.isValid() ? t.toLocalTime().toString("dd MMM HH:mm:ss") : q(e.timeUtc);
+                ev["type"] = q(e.type);
+                ev["text"] = q(e.text);
+                ev["level"] = e.level;
+                events << ev;
+            }
+            const QString unit = info->calibrated ? "dB SPL" : "dBFS";
+            viewedLog_["id"] = static_cast<double>(id);
+            viewedLog_["name"] = q(info->name);
+            viewedLog_["started"] = QDateTime::fromString(q(info->startedUtc), Qt::ISODate).toLocalTime().toString("dd MMM yyyy HH:mm");
+            viewedLog_["stopped"] = info->stoppedUtc.empty() ? QString("running") : QDateTime::fromString(q(info->stoppedUtc), Qt::ISODate).toLocalTime().toString("HH:mm");
+            viewedLog_["records"] = records;
+            viewedLog_["durationMinutes"] = std::max(1.0, minutes);
+            viewedLog_["unit"] = unit;
+            viewedLog_["summary"] =
+                secs > 0 ? QString("LAeq %1 · LAFmax %2 · LCpeak %3 %4 over %5 min of measured audio")
+                               .arg(10.0 * std::log10(sumA / secs), 0, 'f', 1)
+                               .arg(maxF, 0, 'f', 1)
+                               .arg(maxPk, 0, 'f', 1)
+                               .arg(unit)
+                               .arg(secs / 60.0, 0, 'f', 1)
+                         : QString("no interval records");
+            viewedLog_["coverage"] = gaps == 0 ? QString("no input outages recorded")
+                                               : QString("%1 input outage(s), %2 s without audio").arg(gaps).arg(gapSecs, 0, 'f', 1);
+            viewedLog_["integrity"] = QString(integrity.ok ? "hash chain verified" : "INTEGRITY FAILED: ") + (integrity.ok ? QString() : q(integrity.message));
+            viewedLog_["integrityOk"] = integrity.ok;
+            viewedLog_["events"] = events;
+        }
+    }
+    emit viewedLogChanged();
+    emit curvesChanged();
+}
+
 QVector<PlotCurve> SplController::curves(int kind) const {
     QVector<PlotCurve> out;
+    if (kind == PlotView::Histogram && !viewedLog_.isEmpty()) {  // a stored log is being viewed
+        PlotCurve a, f;
+        a.name = "LAeq per interval";
+        a.color = QColor("#4FC3F7");
+        a.width = 1.4f;
+        f.name = "LAFmax per interval";
+        f.color = QColor("#FF8A65");
+        f.width = 1.0f;
+        for (const auto& p : viewedLaeq_) a.points << p;
+        for (const auto& p : viewedLafMax_) f.points << p;
+        out << a << f;
+        return out;
+    }
     const double now = app_->engine().timeSeconds();
     for (const auto& m : meters2_) {
         PlotCurve c;
@@ -329,8 +412,15 @@ QVariantList SplController::logs() const {
         QVariantMap m;
         m["id"] = static_cast<double>(l.id);
         m["name"] = q(l.name);
-        m["started"] = q(l.startedUtc);
+        m["started"] = q(l.startedUtc);  // ISO 8601 UTC (also served by the REST API)
         m["stopped"] = q(l.stoppedUtc);
+        // for display: local time, like every other time in the UI
+        auto local = [](const std::string& utc, const char* fmt) {
+            const auto t = QDateTime::fromString(q(utc), Qt::ISODate);
+            return t.isValid() ? t.toLocalTime().toString(fmt) : q(utc);
+        };
+        m["startedLocal"] = local(l.startedUtc, "dd MMM yyyy HH:mm:ss");
+        m["stoppedLocal"] = l.stoppedUtc.empty() ? QString() : local(l.stoppedUtc, "HH:mm:ss");
         m["calibrated"] = l.calibrated;
         m["compensation"] = l.compensationDb;
         r << m;
@@ -613,6 +703,44 @@ void GeneratorController::storePreset(int index, const QString& name) {
         presets_[static_cast<std::size_t>(index)] = p;
     else
         presets_.push_back(p);
+    saveGlobalPresets();
+    emit presetsChanged();
+}
+
+void GeneratorController::saveGlobalPresets() const {
+    if (app_->testMode()) return;  // test aids never touch the user's settings
+    nlohmann::json arr = nlohmann::json::array();
+    for (const auto& p : presets_) arr.push_back({{"name", p.name}, {"settings", data::toJson(p.settings)}});
+    QSettings().setValue("generator/presets", q(arr.dump()));
+}
+
+void GeneratorController::loadGlobalPresets() {
+    const QString text = QSettings().value("generator/presets").toString();
+    if (text.isEmpty()) return;  // keep the built-in defaults until the user stores one
+    try {
+        const auto arr = nlohmann::json::parse(text.toStdString());
+        std::vector<data::GeneratorPreset> list;
+        for (const auto& e : arr) {
+            data::GeneratorPreset p;
+            p.name = e.value("name", std::string("preset"));
+            if (auto it = e.find("settings"); it != e.end()) data::fromJson(*it, p.settings);
+            list.push_back(std::move(p));
+        }
+        if (!list.empty()) presets_ = std::move(list);
+    } catch (const std::exception&) {
+        // a damaged entry leaves the defaults in place
+    }
+    emit presetsChanged();
+}
+
+void GeneratorController::mergePresets(const std::vector<data::GeneratorPreset>& more) {
+    bool added = false;
+    for (const auto& p : more)
+        if (std::none_of(presets_.begin(), presets_.end(), [&](const auto& x) { return x.name == p.name; })) {
+            presets_.push_back(p);
+            added = true;
+        }
+    if (added) saveGlobalPresets();
     emit presetsChanged();
 }
 

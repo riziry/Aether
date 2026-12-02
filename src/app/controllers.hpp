@@ -5,6 +5,7 @@
 
 #include "aether/data/library.hpp"
 #include "aether/data/model.hpp"
+#include "aether/dsp/align.hpp"
 #include "aether/dsp/ir.hpp"
 #include "aether/engine/audio_engine.hpp"
 #include "aether/engine/ir_measurement.hpp"
@@ -15,6 +16,7 @@
 #include <QVariantMap>
 
 #include <chrono>
+#include <future>
 #include <deque>
 #include <memory>
 
@@ -47,6 +49,10 @@ struct Freshness {
 
 // Signal-integrity alert shown as a banner on a measurement page.
 QVariantMap makeAlert(int engineId, const QString& level, const QString& text);
+
+// Mean coherence of a TF result between lo and hi Hz; below kLowCoherence a measurement is called weak.
+double meanCoherence(const engine::TransferResult& r, double lo, double hi);
+inline constexpr double kLowCoherence = 0.6;
 
 // ------------------------------------------------------------------------------------------------
 class TraceController : public QObject {
@@ -86,6 +92,22 @@ public:
     Q_INVOKABLE QString exportTarget(const QString& id, const QUrl& file);
     Q_INVOKABLE QString targetFromTrace(const QString& traceId, const QString& name);
     Q_INVOKABLE void removeTarget(const QString& id);
+    // Alignment (main/sub, main/fill, main/delay): offsets drawn on the trace, delay/polarity search over a band,
+    // predicted sum and difference as new traces.
+    Q_INVOKABLE void setAlignment(const QString& id, double delayMs, double gainDb, bool invert);
+    Q_INVOKABLE QVariantMap align(const QString& idA, const QString& idB, double fLo, double fHi, double maxDelayMs, bool allowInvert);
+    Q_INVOKABLE QString combine(const QString& idA, const QString& idB, bool difference);
+    bool unwrapPhase = false;  // set by the TF page (unwrapped phase view)
+    // Unwrapped phase of the time-base trace as drawn: the curve other curves are matched to by whole turns in
+    // the unwrapped view (empty without a visible TF trace).
+    [[nodiscard]] dsp::PhaseCurve phaseReference() const;
+    // Phase and group delay of TF traces drawn on one time base (that of the first visible TF trace). Traces
+    // captured with different delay compensation cannot be compared by eye otherwise.
+    Q_PROPERTY(bool commonTimeBase READ commonTimeBase WRITE setCommonTimeBase NOTIFY tracesChanged)
+    Q_PROPERTY(QString timeBaseNote READ timeBaseNote NOTIFY tracesChanged)
+    bool commonTimeBase() const { return commonTimeBase_; }
+    void setCommonTimeBase(bool on);
+    QString timeBaseNote() const;
 
 signals:
     void tracesChanged();
@@ -93,9 +115,13 @@ signals:
 
 private:
     data::Trace* find(const QString& id);
+    [[nodiscard]] const data::Trace* timeBaseTrace() const;  // first visible TF trace
+    // A trace's values for one plot as drawn: alignment offsets and time base applied (empty if it has none).
+    [[nodiscard]] std::vector<double> drawnValues(const data::Trace& t, int plotKind) const;
     AppController* app_;
     std::vector<data::Trace> traces_;
     std::vector<data::TargetCurve> targets_;
+    bool commonTimeBase_ = true;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -140,6 +166,7 @@ signals:
 
 private:
     [[nodiscard]] bool isStale(const engine::SpectrumEngine& e) const;
+    [[nodiscard]] QString stateOf(const engine::SpectrumEngine& e) const;  // "", "paused" or "no data"
     AppController* app_;
     std::vector<std::shared_ptr<engine::SpectrumEngine>> engines_;
     std::map<int, QString> colors_;
@@ -148,6 +175,7 @@ private:
     int selected_ = -1;
     QVariantMap readout_;
     QVariantList alerts_;
+    QStringList engineStates_;  // states last shown in the engine list
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -158,11 +186,22 @@ class TransferController : public PlotSource {
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(double coherenceBlank MEMBER coherenceBlank_ NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList alerts READ alerts NOTIFY alertsChanged)
+    Q_PROPERTY(bool unwrapPhase READ unwrapPhase WRITE setUnwrapPhase NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
 public:
     explicit TransferController(AppController* app);
+    // Measurement presets (field audit R2-D4): built-in jobs plus the user's own, global. A preset sets the
+    // analysis (FFT/MTW, averaging, smoothing, delay finder, tracking), never the channels or the delay.
+    QVariantList presets() const;
+    Q_INVOKABLE QString applyPreset(int engineId, const QString& name);
+    Q_INVOKABLE QString savePreset(int engineId, const QString& name);
+    Q_INVOKABLE void deletePreset(const QString& name);
     QVector<PlotCurve> curves(int kind) const override;
     QVariantList engines() const;
     QVariantList alerts() const { return alerts_; }
+    bool unwrapPhase() const;
+    void setUnwrapPhase(bool on);
+    void refreshCurves() { emit curvesChanged(); }
     int selected() const { return selected_; }
     void setSelected(int id);
     QVariantMap status() const { return status_; }
@@ -196,9 +235,12 @@ signals:
     void statusChanged();
     void settingsChanged();
     void alertsChanged();
+    void presetsChanged();
 
 private:
-    QVector<PlotCurve> engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim) const;
+    // phaseRef: unwrapped view only; the curve is matched to it, or becomes it when it is still empty.
+    QVector<PlotCurve> engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim,
+                                    dsp::PhaseCurve* phaseRef) const;
     // "" when live, else a short state: "paused", "no data", "reference lost", "measurement lost"
     [[nodiscard]] QString signalState(int id, bool active, const engine::TransferResult* r) const;
     AppController* app_;
@@ -207,10 +249,12 @@ private:
     std::map<int, QString> colors_;
     std::map<int, bool> visible_;
     std::map<int, Freshness> seen_;
+    std::map<int, std::chrono::steady_clock::time_point> lowCoherenceSince_;  // live engine with weak coherence
     int selected_ = -1;
     double coherenceBlank_ = 0.0;
     QVariantMap status_;
     QVariantList alerts_;
+    QStringList engineStates_;  // states last shown in the engine list
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -220,8 +264,12 @@ class SplController : public PlotSource {
     Q_PROPERTY(bool logging READ logging NOTIFY loggingChanged)
     Q_PROPERTY(QVariantList logs READ logs NOTIFY logsChanged)
     Q_PROPERTY(QString webUrl READ webUrl NOTIFY loggingChanged)
+    Q_PROPERTY(QVariantMap viewedLog READ viewedLog NOTIFY viewedLogChanged)
 public:
     explicit SplController(AppController* app);
+    // Stored-log viewer (field audit R2-D5): the interval chart shows a stored log instead of the live one.
+    QVariantMap viewedLog() const { return viewedLog_; }
+    Q_INVOKABLE void viewLog(qint64 id);  // -1 = back to live
     QVector<PlotCurve> curves(int kind) const override;
     QVariantList meters() const { return meters_; }
     bool logging() const { return !activeLogs_.empty(); }
@@ -258,9 +306,12 @@ signals:
     void metersChanged();
     void loggingChanged();
     void logsChanged();
+    void viewedLogChanged();
 
 private:
     AppController* app_;
+    QVariantMap viewedLog_;
+    std::vector<QPointF> viewedLaeq_, viewedLafMax_;  // (minutes from the log start, level); NaN = gap
     std::vector<Meter> meters2_;
     QVariantList meters_;
     std::map<int, std::int64_t> activeLogs_;  // engine id -> log id
@@ -288,6 +339,10 @@ public:
     int id() const { return id_; }
     std::vector<data::GeneratorPreset>& presetList() { return presets_; }
     void reset();
+    // Presets are global (kept between sessions, in the user settings); sessions carry a copy and add theirs.
+    void loadGlobalPresets();
+    void mergePresets(const std::vector<data::GeneratorPreset>& more);
+    void saveGlobalPresets() const;
 
     Q_INVOKABLE QString apply(const QVariantMap& settings);
     Q_INVOKABLE QString enable();
@@ -439,6 +494,7 @@ public:
     QString restoreLastWorkspace();
     bool restoreOnStart() const;
     void setRestoreOnStart(bool on);
+    bool testMode() const { return testMode_; }
 
     engine::AudioEngine& engine() { return *engine_; }
     data::DataLibrary& library() { return *library_; }
@@ -556,6 +612,7 @@ private:
     QVariantMap status_;
     QVariantList channels_, streams_, events_;
     std::mutex eventMutex_;
+    std::future<std::string> autosaveJob_;  // background workspace write (empty string = success)
     std::vector<std::pair<QString, QString>> pendingEvents_;
     double speedOfSound_ = 343.2;
     int colorIndex_ = 0;

@@ -3,6 +3,8 @@
 // actually reports. "SIMULATED" = synthetic signals; nothing here is a physical-hardware result.
 #include "aether/audio/file_backend.hpp"
 #include "aether/audio/ring_buffer.hpp"
+#include "aether/data/model.hpp"
+#include "aether/dsp/align.hpp"
 #include "aether/dsp/biquad.hpp"
 #include "aether/dsp/delay.hpp"
 #include "aether/dsp/generator.hpp"
@@ -22,6 +24,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <format>
 #include <mutex>
 #include <numeric>
@@ -164,7 +167,7 @@ struct Rig {
     int gen = 0;
     std::shared_ptr<std::atomic<bool>> cutRef = std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<PeakLog> peaks = std::make_shared<PeakLog>();
-    Rig(std::size_t delay, double gain, double noiseDb) {
+    Rig(std::size_t delay, double gain, double noiseDb, double fs = kFs, std::size_t bufferFrames = 256) {
         auto fbOwned = std::make_unique<audio::FileBackend>();
         fb = fbOwned.get();
         auto line = std::make_shared<std::vector<float>>(delay + 1, 0.0f);
@@ -173,7 +176,7 @@ struct Rig {
         const double nrms = dsp::dbToAmplitude(noiseDb) / std::sqrt(2.0);
         auto cut = cutRef;
         auto pk = peaks;
-        fb->createLoopback("rig", 2, kFs, [=](float* b, std::size_t frames, int ch) {
+        fb->createLoopback("rig", 2, fs, [=](float* b, std::size_t frames, int ch) {
             float blockPeak = 0.0f;
             for (std::size_t i = 0; i < frames; ++i) blockPeak = std::max(blockPeak, std::abs(b[i * 2]));
             pk->peak[pk->n.load() % pk->peak.size()] = blockPeak;
@@ -192,8 +195,8 @@ struct Rig {
         eng = std::make_unique<engine::AudioEngine>(std::move(sys));
         audio::StreamConfig c;
         c.deviceId = "loopback:rig";
-        c.sampleRate = kFs;
-        c.bufferFrames = 256;
+        c.sampleRate = fs;
+        c.bufferFrames = bufferFrames;
         std::string err;
         eng->openOutput(c, &err);
         eng->openInput(c, &err);
@@ -837,6 +840,416 @@ int main(int argc, char** argv) {
             }
         }
         out("\n");
+    }
+
+    // ============================== round 2 ==============================
+    if (want("S20")) {  // --------------------------------------------------------------------------
+        out("S20 Sample rates through the engine: TF loopback (gain 0.5, 1 ms, -100 dBFS noise), MTW, FIFO 8\n");
+        for (double fs : {44100.0, 48000.0, 96000.0, 192000.0}) {
+            const auto d = static_cast<std::size_t>(std::lround(fs / 1000.0));
+            Rig rig(d, 0.5, -100.0, fs, fs >= 96000.0 ? 512 : 256);
+            engine::TransferConfig tc;
+            tc.reference = rig.ref;
+            tc.measurement = rig.meas;
+            tc.delayMs = static_cast<double>(d) * 1000.0 / fs;
+            auto tf = rig.eng->addTransferEngine("x", tc);
+            sleepS(4.0);
+            const auto r = tf->result();
+            if (!r || r->freq.empty()) {
+                out(std::format("   {:6.0f} Hz: no result\n", fs));
+                continue;
+            }
+            double me = 0, pe = 0, cmin = 1, fmax = 0;
+            for (std::size_t i = 0; i < r->freq.size(); ++i) {
+                if (r->freq[i] < 30 || r->freq[i] > 0.4 * fs) continue;
+                me = std::max(me, std::abs(r->magnitudeDb[i] + 6.0206));
+                pe = std::max(pe, std::abs(static_cast<double>(r->phaseDeg[i])));
+                cmin = std::min(cmin, static_cast<double>(r->coherence[i]));
+                fmax = std::max(fmax, r->freq[i]);
+            }
+            out(std::format("   {:6.0f} Hz: {} points up to {:.0f} Hz; 30 Hz-{:.1f} kHz max|err| {:.3f} dB / {:.2f} deg, coherence min {:.4f}; "
+                            "analysis load {:.1f} %, overflows {}\n",
+                            fs, r->freq.size(), r->freq.back(), 0.4 * fs / 1000, me, pe, cmin, rig.eng->stats().analysisLoad * 100,
+                            rig.eng->inputs().front().overflows));
+            if (me > 0.05) {
+                // where is the error? (the excitation may not reach the top of a high-rate band)
+                for (auto [lo, hi] : {std::pair{30.0, 20000.0}, std::pair{20000.0, 40000.0}, std::pair{40000.0, 0.4 * fs}}) {
+                    double e2 = 0, c2 = 1;
+                    for (std::size_t i = 0; i < r->freq.size(); ++i)
+                        if (r->freq[i] >= lo && r->freq[i] < hi) {
+                            e2 = std::max(e2, std::abs(r->magnitudeDb[i] + 6.0206));
+                            c2 = std::min(c2, static_cast<double>(r->coherence[i]));
+                        }
+                    out(std::format("      {:5.1f}-{:5.1f} kHz: max|err| {:.3f} dB, coherence min {:.4f}\n", lo / 1000, hi / 1000, e2, c2));
+                }
+                const auto st = tf->result();
+                out(std::format("      reference level {:.1f} dBFS, frames {}\n", st->referenceDbfs, st->frames));
+                std::vector<std::size_t> idx;
+                for (std::size_t i = 0; i < r->freq.size(); ++i)
+                    if (r->freq[i] >= 30 && r->freq[i] < 20000) idx.push_back(i);
+                std::sort(idx.begin(), idx.end(), [&](auto a2, auto b2) { return std::abs(r->magnitudeDb[a2] + 6.0206) > std::abs(r->magnitudeDb[b2] + 6.0206); });
+                for (std::size_t k = 0; k < std::min<std::size_t>(6, idx.size()); ++k)
+                    out(std::format("      {:9.2f} Hz: |H| {:+.2f} dB, coherence {:.3f}\n", r->freq[idx[k]], r->magnitudeDb[idx[k]], r->coherence[idx[k]]));
+            }
+        }
+        out("\n");
+    }
+
+    if (only == "S20b") {  // diagnostic: 192 kHz low-frequency error ----------------------------------------
+        const double fs = argc > 2 ? std::atof(argv[2]) : 192000.0;
+        struct V {
+            const char* name;
+            bool mtw;
+            std::size_t fft;
+            double gate;
+            dsp::AverageMode mode;
+            std::size_t frames = 8;
+        };
+        const std::vector<V> variants =
+            fs > 100000.0 ? std::vector<V>{V{"MTW, gate -90, FIFO 8", true, 0, -90.0, dsp::AverageMode::Fifo},
+                                           V{"MTW, gate off, FIFO 8", true, 0, -300.0, dsp::AverageMode::Fifo},
+                                           V{"MTW, gate off, Infinite", true, 0, -300.0, dsp::AverageMode::Infinite},
+                                           V{"FFT 65536, gate off, FIFO 8", false, 65536, -300.0, dsp::AverageMode::Fifo},
+                                           V{"FFT 16384, gate off, FIFO 8", false, 16384, -300.0, dsp::AverageMode::Fifo}}
+                          : std::vector<V>{V{"MTW, FIFO 8", true, 0, -90.0, dsp::AverageMode::Fifo, 8}, V{"MTW, FIFO 16", true, 0, -90.0, dsp::AverageMode::Fifo, 16},
+                                           V{"MTW, FIFO 32", true, 0, -90.0, dsp::AverageMode::Fifo, 32}, V{"MTW, FIFO 64", true, 0, -90.0, dsp::AverageMode::Fifo, 64},
+                                           V{"FFT 32768, FIFO 32", false, 32768, -90.0, dsp::AverageMode::Fifo, 32},
+                                           V{"FFT 65536, FIFO 16", false, 65536, -90.0, dsp::AverageMode::Fifo, 16}};
+        for (const V& v : variants) {
+            const auto d = static_cast<std::size_t>(std::lround(fs / 1000.0));
+            Rig rig(d, 0.5, -100.0, fs, 512);
+            engine::TransferConfig tc;
+            tc.reference = rig.ref;
+            tc.measurement = rig.meas;
+            tc.delayMs = static_cast<double>(d) * 1000.0 / fs;
+            tc.multiTimeWindow = v.mtw;
+            if (!v.mtw) tc.fftSize = v.fft;
+            tc.signalGateDbfs = v.gate;
+            tc.averaging = v.mode;
+            tc.averageFrames = v.frames;
+            auto tf = rig.eng->addTransferEngine("x", tc);
+            // long FIFOs need time to fill (e.g. 64 frames of a 0.68 s window at 50 % overlap = 22 s)
+            sleepS(std::max(5.0, 1.0 + static_cast<double>(v.frames) * (v.mtw ? 0.34 * 48000.0 / fs * fs / 48000.0 : static_cast<double>(v.fft) / 2.0 / fs) + 1.0));
+            const auto r = tf->result();
+            double me = 0, fw = 0, cw = 1;
+            for (std::size_t i = 0; r && i < r->freq.size(); ++i)
+                if (r->freq[i] >= 30 && r->freq[i] < 20000 && std::abs(r->magnitudeDb[i] + 6.0206) > me) {
+                    me = std::abs(r->magnitudeDb[i] + 6.0206);
+                    fw = r->freq[i];
+                    cw = r->coherence[i];
+                }
+            const auto in = rig.eng->inputs().front();
+            out(std::format("   {:28}: 30 Hz-20 kHz max|err| {:.3f} dB at {:.1f} Hz (coherence {:.3f}); input xruns {}, overflows {}, output xruns {}\n", v.name,
+                            me, fw, cw, in.stream.xruns, in.overflows, rig.eng->outputs().front().stream.xruns));
+        }
+    }
+
+    if (want("S21")) {  // --------------------------------------------------------------------------
+        out("S21 Buffer sizes through the engine (48 kHz): TF loopback accuracy, stream health, reported latency\n");
+        for (std::size_t bf : {64u, 128u, 512u, 1024u, 2048u, 4096u}) {
+            Rig rig(48, 0.5, -100.0, kFs, bf);
+            engine::TransferConfig tc;
+            tc.reference = rig.ref;
+            tc.measurement = rig.meas;
+            tc.delayMs = 1.0;
+            auto tf = rig.eng->addTransferEngine("x", tc);
+            sleepS(4.0);
+            const auto r = tf->result();
+            double me = 0, cmin = 1;
+            if (r)
+                for (std::size_t i = 0; i < r->freq.size(); ++i)
+                    if (r->freq[i] >= 30 && r->freq[i] <= 16000) {
+                        me = std::max(me, std::abs(r->magnitudeDb[i] + 6.0206));
+                        cmin = std::min(cmin, static_cast<double>(r->coherence[i]));
+                    }
+            const auto in = rig.eng->inputs().front();
+            const auto o = rig.eng->outputs().front();
+            out(std::format("   {:5} frames: TF max|err| {:.3f} dB, coherence min {:.4f}; input overflows {}, input xruns {}, output xruns {}, "
+                            "latency in/out {:.1f}/{:.1f} ms\n",
+                            bf, me, cmin, in.overflows, in.stream.xruns, o.stream.xruns, in.stream.latencyMs, o.stream.latencyMs));
+        }
+        out("\n");
+    }
+
+    if (want("S22")) {  // --------------------------------------------------------------------------
+        out("S22 Channel mapping on an 8-channel device: input k = (1 - 0.1 k) x output 1 delayed by k ms; one TF per channel\n");
+        auto fbOwned = std::make_unique<audio::FileBackend>();
+        auto lines = std::make_shared<std::vector<std::vector<float>>>(8);
+        for (int k = 1; k < 8; ++k) (*lines)[static_cast<std::size_t>(k)].assign(static_cast<std::size_t>(48 * k + 1), 0.0f);
+        auto pos = std::make_shared<std::vector<std::size_t>>(8, 0);
+        fbOwned->createLoopback("multi", 8, kFs, [lines, pos](float* b, std::size_t frames, int) {
+            for (std::size_t i = 0; i < frames; ++i) {
+                const float x = b[i * 8];
+                for (std::size_t k = 1; k < 8; ++k) {
+                    auto& l = (*lines)[k];
+                    auto& p = (*pos)[k];
+                    l[p] = x;
+                    const float y = l[(p + 1) % l.size()];
+                    p = (p + 1) % l.size();
+                    b[i * 8 + k] = static_cast<float>(1.0 - 0.1 * static_cast<double>(k)) * y;
+                }
+            }
+        });
+        auto sys = std::make_unique<audio::AudioSystem>();
+        sys->addBackend(std::move(fbOwned));
+        engine::AudioEngine eng(std::move(sys));
+        audio::StreamConfig c;
+        c.deviceId = "loopback:multi";
+        c.sampleRate = kFs;
+        c.bufferFrames = 256;
+        std::string err;
+        eng.openOutput(c, &err);
+        eng.openInput(c, &err);
+        engine::GeneratorSettings gs;
+        gs.outputDeviceId = "loopback:multi";
+        gs.routes = {{0, 0.0, true}};
+        gs.signal.type = dsp::SignalType::PinkNoise;
+        gs.signal.levelDbfs = -20.0;
+        const int g = eng.addGenerator(gs);
+        eng.enableGenerator(g, &err);
+        const auto ref = *eng.findChannel("loopback:multi#0");
+        std::vector<std::shared_ptr<engine::TransferEngine>> tfs;
+        for (int k = 1; k < 8; ++k) {
+            engine::TransferConfig tc;
+            tc.reference = ref;
+            tc.measurement = *eng.findChannel(std::format("loopback:multi#{}", k));
+            tfs.push_back(eng.addTransferEngine(std::format("ch{}", k + 1), tc));
+        }
+        sleepS(2.5);
+        for (auto& t : tfs) t->findDelay();
+        sleepS(4.0);
+        int ok = 0;
+        for (int k = 1; k < 8; ++k) {
+            const auto& t = tfs[static_cast<std::size_t>(k - 1)];
+            const auto ds = t->delayStatus();
+            const auto r = t->result();
+            double mag = -999.0;
+            if (r && !r->freq.empty()) {
+                const auto it = std::lower_bound(r->freq.begin(), r->freq.end(), 1000.0);
+                mag = r->magnitudeDb[static_cast<std::size_t>(std::min<std::ptrdiff_t>(it - r->freq.begin(), static_cast<std::ptrdiff_t>(r->freq.size()) - 1))];
+            }
+            const double expDelay = static_cast<double>(k), expMag = dsp::amplitudeToDb(1.0 - 0.1 * k);
+            const bool good = ds.last && std::abs(ds.last->delaySeconds * 1000 - expDelay) < 0.01 && std::abs(mag - expMag) < 0.05;
+            ok += good;
+            out(std::format("   input {}: found {:.3f} ms (expected {:.3f}), |H| at 1 kHz {:+.2f} dB (expected {:+.2f}) {}\n", k + 1,
+                            ds.last ? ds.last->delaySeconds * 1000 : 0.0, expDelay, mag, expMag, good ? "ok" : "MISMATCH"));
+        }
+        out(std::format("   {} of 7 channels mapped correctly\n\n", ok));
+    }
+
+    if (want("S23")) {  // --------------------------------------------------------------------------
+        out("S23 SPL linearity and integration timing (offline, 1 kHz tones, A weighting ~0 dB at 1 kHz)\n");
+        auto tone = [](double dbfs, double seconds) {
+            std::vector<double> s(static_cast<std::size_t>(seconds * kFs));
+            const double a = dsp::dbToAmplitude(dbfs);  // AES17: a sine of peak 10^(L/20) reads L dBFS (full-scale sine = 0 dBFS)
+            for (std::size_t i = 0; i < s.size(); ++i) s[i] = a * std::sin(dsp::kTwoPi * 1000.0 * static_cast<double>(i) / kFs);
+            return s;
+        };
+        auto meter = [] {
+            dsp::SplMeter m;
+            dsp::SplConfig c;
+            c.sampleRate = kFs;
+            c.octaveBands = false;
+            m.configure(c);
+            return m;
+        };
+        std::string lin;
+        for (double l : {-10.0, -30.0, -50.0, -70.0, -90.0}) {
+            auto m = meter();
+            const auto s = tone(l, 2.0);
+            m.process(s.data(), s.size());
+            lin += std::format(" {:+.1f}->{:+.2f}", l, m.levels().laf);
+        }
+        out("   gain linearity (input dBFS -> LAF):" + lin + "\n");
+        {
+            auto m = meter();
+            for (int rep = 0; rep < 3; ++rep) {
+                auto a = tone(-10.0, 10.0), b = tone(-30.0, 10.0);
+                m.process(a.data(), a.size());
+                m.process(b.data(), b.size());
+            }
+            const double expected = 10.0 * std::log10((std::pow(10.0, -1.0) + std::pow(10.0, -3.0)) / 2.0);
+            out(std::format("   LAeq of 10 s at -10 / 10 s at -30 dBFS, 60 s: {:+.2f} dB (expected {:+.2f})\n", m.levels().laeqTotal, expected));
+        }
+        {
+            auto m = meter();
+            for (auto [l, sec] : {std::pair{-20.0, 20.0}, std::pair{-30.0, 40.0}, std::pair{-40.0, 40.0}}) {
+                auto s = tone(l, sec);
+                m.process(s.data(), s.size());
+            }
+            const auto lv = m.levels();
+            out(std::format("   20 s at -20, 40 s at -30, 40 s at -40 dBFS: L10 {:+.2f} (exp -20), L50 {:+.2f} (exp -30), L90 {:+.2f} (exp -40)\n", lv.l10,
+                            lv.l50, lv.l90));
+        }
+        {
+            auto m = meter();
+            auto a = tone(-20.0, 3.0);
+            m.process(a.data(), a.size());
+            std::vector<double> silence(static_cast<std::size_t>(0.5 * kFs), 0.0);
+            m.process(silence.data(), static_cast<std::size_t>(0.25 * kFs));
+            const auto l1 = m.levels();
+            m.process(silence.data() + static_cast<std::size_t>(0.25 * kFs), static_cast<std::size_t>(0.25 * kFs));
+            const auto l2 = m.levels();
+            out(std::format("   decay after a step down: LAF {:.1f} dB/s (IEC 61672: 34.7), LAS {:.2f} dB/s (4.34)\n", (l1.laf - l2.laf) / 0.25,
+                            (l1.las - l2.las) / 0.25));
+        }
+        out("\n");
+    }
+
+    if (want("S24")) {  // --------------------------------------------------------------------------
+        out("S24 Sub/main alignment: main = LR4 high-pass 90 Hz, sub = LR4 low-pass 90 Hz arriving 8 ms later (both TFs measured\n"
+            "    against the same reference with the main's delay compensated). Exact optimum by brute force over -20..+20 ms.\n");
+        auto lp = dsp::butterworthLowpass(2, 90.0, kFs);
+        auto hp = dsp::butterworthHighpass(2, 90.0, kFs);
+        std::vector<double> f;
+        for (double x = 20.0; x <= 400.0; x *= std::pow(2.0, 1.0 / 48.0)) f.push_back(x);
+        std::vector<dsp::Complex> hm(f.size()), hs(f.size());
+        for (std::size_t i = 0; i < f.size(); ++i) {
+            const auto l = lp.response(f[i], kFs), h = hp.response(f[i], kFs);
+            hm[i] = h * h;
+            hs[i] = l * l * std::polar(1.0, -dsp::kTwoPi * f[i] * 0.008);
+        }
+        double bestTau = 0, bestE = -1;
+        bool bestInv = false;
+        for (int inv = 0; inv < 2; ++inv)
+            for (double tau = -20.0; tau <= 20.0; tau += 0.01) {
+                double e = 0;
+                for (std::size_t i = 0; i < f.size(); ++i) {
+                    if (f[i] < 60 || f[i] > 135) continue;
+                    // delay applied to the main (positive = main later)
+                    const auto sum = hm[i] * std::polar(1.0, -dsp::kTwoPi * f[i] * tau * 1e-3) + (inv ? -1.0 : 1.0) * hs[i];
+                    e += std::norm(sum);
+                }
+                if (e > bestE) {
+                    bestE = e;
+                    bestTau = tau;
+                    bestInv = inv;
+                }
+            }
+        const auto i90 = static_cast<std::size_t>(std::lower_bound(f.begin(), f.end(), 90.0) - f.begin());
+        const auto sum90 = hm[i90] * std::polar(1.0, -dsp::kTwoPi * f[i90] * bestTau * 1e-3) + (bestInv ? -1.0 : 1.0) * hs[i90];
+        out(std::format("   exact optimum: delay the main by {:+.2f} ms, polarity {}; summed level at {:.0f} Hz {:+.2f} dB "
+                        "(each source alone {:+.2f} dB)\n",
+                        bestTau, bestInv ? "inverted" : "normal", f[i90], dsp::amplitudeToDb(std::abs(sum90)), dsp::amplitudeToDb(std::abs(hm[i90]))));
+        // AETHER's alignment calculation on traces as an engineer would capture them: the main with its own delay
+        // compensation (20 ms) on a 1/24-octave grid, the sub with the delay its finder reported (the LR4 impulse
+        // peak, ~33 ms) on a linear 16K-FFT grid. The tool must put both back on a common time base itself.
+        auto makeTrace = [&](bool sub, double captureMs, const std::vector<double>& grid, std::vector<float>& mag, std::vector<float>& ph) {
+            for (double fr : grid) {
+                const auto l = lp.response(fr, kFs), h = hp.response(fr, kFs);
+                const dsp::Complex abs = sub ? l * l * std::polar(1.0, -dsp::kTwoPi * fr * 0.028) : h * h * std::polar(1.0, -dsp::kTwoPi * fr * 0.020);
+                const dsp::Complex comp = abs * std::polar(1.0, dsp::kTwoPi * fr * captureMs * 1e-3);  // what the TF showed
+                mag.push_back(static_cast<float>(dsp::amplitudeToDb(std::abs(comp))));
+                ph.push_back(static_cast<float>(dsp::radToDeg(std::arg(comp))));
+            }
+        };
+        std::vector<double> gridA, gridB;
+        for (double x = 20.0; x <= 20000.0; x *= std::pow(2.0, 1.0 / 24.0)) gridA.push_back(x);
+        for (int k = 7; k <= 6827; ++k) gridB.push_back(k * kFs / 16384.0);
+        std::vector<float> ma, pa, mb, pb;
+        makeTrace(false, 20.0, gridA, ma, pa);
+        makeTrace(true, 33.0, gridB, mb, pb);
+        const dsp::SourceResponse A{gridA, ma, pa, 20.0}, B{gridB, mb, pb, 33.0};
+        const auto ra = dsp::responseOnGrid(A, gridA), rb = dsp::responseOnGrid(B, gridA);
+        const auto al = dsp::findAlignment(gridA, ra, rb, 60.0, 135.0, 20.0, true);
+        out(std::format("   AETHER alignment (main captured at 20 ms on 1/24 oct, sub at 33 ms on 16K bins): {}; delay the sub by {:+.3f} ms "
+                        "(= delay the main by {:+.3f} ms), polarity {}, summation efficiency {:.1f} %, alternative {:+.2f} ms ({:.1f} %)\n",
+                        al.valid ? "valid" : al.message, al.delayMs, -al.delayMs, al.invert ? "inverted" : "normal", al.efficiencyPercent,
+                        al.alternativeDelayMs, al.alternativeEfficiencyPercent));
+        out("\n");
+    }
+
+    if (want("S25")) {  // --------------------------------------------------------------------------
+        out("S25 Troubleshooting: polarity inversion and a large uncompensated delay (offline)\n");
+        const auto x = pink(static_cast<std::size_t>(kFs * 6), 21);
+        auto y = delayed(x, 96);
+        for (auto& v : y) v = -v;
+        const auto e = dsp::findDelay(std::span<const double>(x), std::span<const double>(y), kFs);
+        const auto c = offlineTf(x, delayed(y, 0), 16384, false, dsp::AverageMode::Fifo, 8);
+        std::vector<double> ph;
+        for (std::size_t i = 0; i < c.freq.size(); ++i)
+            if (c.freq[i] > 100 && c.freq[i] < 5000) {
+                // compensate the 2 ms delay to read the polarity
+                ph.push_back(dsp::radToDeg(dsp::wrapPhase(dsp::degToRad(c.phaseDeg[i]) + dsp::kTwoPi * c.freq[i] * 0.002)));
+            }
+        std::nth_element(ph.begin(), ph.begin() + static_cast<std::ptrdiff_t>(ph.size() / 2), ph.end());
+        out(std::format("   inverted measurement: delay finder {:.3f} ms, polarity reported {}; TF phase after delay compensation {:+.1f} deg\n",
+                        e.delaySeconds * 1000, e.inverted ? "INVERTED" : "normal", ph[ph.size() / 2]));
+        for (double ms : {20.0, 60.0, 120.0}) {
+            const auto yd = delayed(x, static_cast<std::size_t>(ms * kFs / 1000.0), 0.5);
+            const auto t = offlineTf(x, yd, 8192, false, dsp::AverageMode::Fifo, 8);
+            const auto k = stats(t, t.coherence, 100, 10000);
+            out(std::format("   uncompensated {:5.1f} ms with FFT 8K (170 ms window): mean coherence 100 Hz-10 kHz {:.2f}\n", ms, k.mean));
+        }
+        out("   (warnings are an application feature: LOW COHERENCE banner after 3 s below 60 %, capture quality note; checked in the UI)\n\n");
+    }
+
+    if (want("S26")) {  // --------------------------------------------------------------------------
+        out("S26 Large trace library: 500 TF traces (2048 points each) saved and loaded as a session; average of 100 traces\n");
+        data::SessionDocument s;
+        dsp::Random r(5);
+        for (int i = 0; i < 500; ++i) {
+            data::Trace t;
+            t.id = data::newId();
+            t.name = std::format("TF {}", i);
+            t.kind = data::TraceKind::Transfer;
+            for (int k = 0; k < 2048; ++k) {
+                t.freq.push_back(20.0 * std::pow(1000.0, k / 2047.0));
+                t.magnitudeDb.push_back(static_cast<float>(r.gaussian()));
+                t.phaseDeg.push_back(static_cast<float>(r.gaussian() * 30));
+                t.coherence.push_back(0.95f);
+                t.groupDelayMs.push_back(1.0f);
+            }
+            s.traces.push_back(std::move(t));
+        }
+        const auto dir = std::filesystem::temp_directory_path() / ("aether-audit-s26-" + data::newId());
+        auto t0 = Clock::now();
+        std::string err;
+        const bool saved = data::saveSession(s, dir, &err);
+        const double saveMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        std::uintmax_t bytes = 0;
+        for (const auto& f : std::filesystem::recursive_directory_iterator(dir)) if (f.is_regular_file()) bytes += f.file_size();
+        // Since AUD-18 only the copy of the workspace happens on the UI thread; the write runs on a worker.
+        t0 = Clock::now();
+        const data::SessionDocument copy = s;
+        const double copyMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        out(std::format("   autosave: {:.1f} ms on the UI thread (copy of {} traces), the {:.0f} ms write on a worker thread\n", copyMs, copy.traces.size(),
+                        saveMs));
+        t0 = Clock::now();
+        const auto loaded = data::loadSession(dir, &err);
+        const double loadMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        std::vector<const data::Trace*> ptrs;
+        for (int i = 0; i < 100; ++i) ptrs.push_back(&s.traces[static_cast<std::size_t>(i)]);
+        t0 = Clock::now();
+        const auto avg = data::averageTraces(ptrs, dsp::TraceAverageType::Vector, "avg", &err);
+        const double avgMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        out(std::format("   save {} in {:.0f} ms ({:.1f} MB), load {} in {:.0f} ms ({} traces back), average of 100 in {:.0f} ms\n", saved ? "ok" : "FAILED",
+                        saveMs, static_cast<double>(bytes) / 1048576.0, loaded ? "ok" : "FAILED", loadMs, loaded ? loaded->traces.size() : 0, avgMs));
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        out("\n");
+    }
+
+    if (want("S27")) {  // --------------------------------------------------------------------------
+        out("S27 IR reflections: direct sound + reflections at +5 ms (-6 dB), +12 ms (-10 dB), +25 ms (-15 dB), diffuse tail RT 0.8 s at\n"
+            "    -35 dB, noise -70 dB\n");
+        const std::size_t n = static_cast<std::size_t>(kFs * 1.5), t0i = 2000;
+        std::vector<double> h(n, 0.0);
+        auto bg = noise(n, 31, dsp::dbToAmplitude(-70.0));
+        auto diff = noise(n, 32, dsp::dbToAmplitude(-35.0));
+        for (std::size_t i = t0i; i < n; ++i)
+            h[i] += diff[i] * std::exp(-3.0 * std::log(10.0) * static_cast<double>(i - t0i) / (0.8 * kFs)) * (i > t0i + 480 ? 1.0 : 0.0);
+        for (std::size_t i = 0; i < n; ++i) h[i] += bg[i];
+        h[t0i] += 1.0;
+        for (auto [ms, db] : {std::pair{5.0, -6.0}, std::pair{12.0, -10.0}, std::pair{25.0, -15.0}})
+            h[t0i + static_cast<std::size_t>(ms * kFs / 1000.0)] += dsp::dbToAmplitude(db);
+        dsp::IrAnalysisConfig cfg;
+        cfg.bandFraction = 0;
+        cfg.computeSti = false;
+        const auto a = dsp::analyzeImpulseResponse(h, kFs, cfg, 0);
+        std::string refl;
+        for (const auto& rf : a.reflections) refl += std::format(" +{:.2f} ms {:+.1f} dB;", rf.timeMs, rf.levelDb);
+        out(std::format("   direct at {:.3f} ms (true {:.3f}); reflections:{}\n\n", a.peakMs, static_cast<double>(t0i) / kFs * 1000.0, refl));
     }
 
     if (want("S15")) {  // --------------------------------------------------------------------------

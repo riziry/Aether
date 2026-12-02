@@ -3,6 +3,7 @@
 
 #include "aether/audio/file_backend.hpp"
 #include "aether/dsp/biquad.hpp"
+#include "aether/dsp/random.hpp"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -81,6 +82,50 @@ TestCable addTestCable(app::AppController& c) {
     return tc;
 }
 
+// Testing aid (--demo-align): a main (LR4 high-pass 90 Hz, arriving at 20 ms) and a sub (LR4 low-pass 90 Hz,
+// arriving 8 ms later) captured the way an engineer would - each with its own delay compensation - then aligned.
+// Like a real H1 capture with 16 averages, each sees an output noise floor 48 dB below its passband: where the
+// source has no output the estimate is averaged-down noise (random phase) and coherence falls to about 1/16.
+void demoAlignment(app::AppController& c) {
+    const double fs = 48000.0;
+    auto lp = dsp::butterworthLowpass(2, 90.0, fs), hp = dsp::butterworthHighpass(2, 90.0, fs);
+    dsp::Random noise(2026);
+    auto make = [&](bool sub, double captureMs, const char* name, const char* color) {
+        data::Trace t;
+        t.id = data::newId();
+        t.name = name;
+        t.kind = data::TraceKind::Transfer;
+        t.color = color;
+        t.createdUtc = data::nowUtc();
+        t.sampleRate = fs;
+        t.delayMs = captureMs;
+        t.source = "demo (synthetic)";
+        for (double f = 20.0; f <= 20000.0; f *= std::pow(2.0, 1.0 / 48.0)) {
+            const auto l = lp.response(f, fs), h = hp.response(f, fs);
+            const dsp::Complex s = (sub ? l * l * std::polar(1.0, -dsp::kTwoPi * f * 0.028) : h * h * std::polar(1.0, -dsp::kTwoPi * f * 0.020)) *
+                                   std::polar(1.0, dsp::kTwoPi * f * captureMs * 1e-3);
+            constexpr double averages = 16.0;
+            const double floorPower = std::pow(10.0, -48.0 / 10.0);
+            const double residual = std::sqrt(floorPower / (2.0 * averages));  // noise left in the averaged cross-spectrum
+            const dsp::Complex v = s + dsp::Complex(noise.gaussian() * residual, noise.gaussian() * residual);
+            const double gamma2 = std::norm(s) / (std::norm(s) + floorPower);
+            t.freq.push_back(f);
+            t.magnitudeDb.push_back(static_cast<float>(dsp::amplitudeToDb(std::abs(v))));
+            t.phaseDeg.push_back(static_cast<float>(dsp::radToDeg(std::arg(v))));
+            t.coherence.push_back(static_cast<float>(gamma2 + (1.0 - gamma2) / averages));  // estimator bias ~1/averages
+            t.groupDelayMs.push_back(0.0f);
+        }
+        const auto id = QString::fromStdString(t.id);
+        c.tracesController()->add(std::move(t));
+        return id;
+    };
+    const QString main = make(false, 20.0, "Main L (demo)", "#4FC3F7"), sub = make(true, 33.0, "Sub (demo)", "#FF8A65");
+    const auto r = c.tracesController()->align(main, sub, 64.0, 127.0, 20.0, true);
+    c.logEvent("Align", r.value("text").toString());
+    if (r.value("ok").toBool()) c.tracesController()->setAlignment(sub, r.value("delayMs").toDouble(), 0.0, r.value("invert").toBool());
+    c.tracesController()->combine(main, sub, false);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -106,14 +151,23 @@ int main(int argc, char** argv) {
     QCommandLineOption noRestoreOpt("no-restore", "Start with an empty workspace instead of restoring the last one.");
     QCommandLineOption faultOpt("demo-fault",
                                 "With --test-cable: inject a fault after N seconds (testing aid): 'unplug@N' removes the cable "
-                                "(device lost), 'refcut@N' silences its reference channel.",
+                                "(device lost), 'refcut@N' silences its reference channel, 'flap@N' removes it for 3 s, "
+                                "'misdelay@N' sets a wrong 60 ms delay on the first TF engine (coherence collapses).",
                                 "kind@seconds");
     QCommandLineOption restoreOpt("restore", "Restore the last workspace even in test mode (testing aid; test runs keep their own copy).");
-    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt});
+    QCommandLineOption calOpt("demo-cal", "With --demo-script: apply a manual calibration offset (dB) to the cable's input 2 (testing aid).", "dB");
+    QCommandLineOption alignOpt("demo-align", "Load a synthetic main and sub trace and align them (testing aid).");
+    QCommandLineOption logOpt("demo-log", "With --demo-script: record a short SPL log, then open it in the stored-log viewer (testing aid).");
+    QCommandLineOption unwrapOpt("demo-unwrap", "Show transfer-function phase unwrapped (testing aid).");
+    QCommandLineOption toneOpt("demo-tone",
+                               "With --demo-script: play a sine at this frequency instead of pink noise and analyse the cable's "
+                               "input 1 with harmonic analysis (testing aid).",
+                               "Hz");
+    parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt, calOpt, alignOpt, logOpt, unwrapOpt, toneOpt});
     parser.process(app);
 
     // Test aids (virtual cable, screenshots) never touch the user's real workspace copy.
-    const bool testMode = parser.isSet(testCableOpt) || parser.isSet(shotOpt);
+    const bool testMode = parser.isSet(testCableOpt) || parser.isSet(shotOpt) || parser.isSet(alignOpt);
     app::AppController controller(nullptr, testMode);
     TestCable cable;
     if (parser.isSet(testCableOpt)) cable = addTestCable(controller);
@@ -122,9 +176,25 @@ int main(int argc, char** argv) {
         const int ms = static_cast<int>((f.size() > 1 ? f[1].toDouble() : 5.0) * 1000.0);
         const QString kind = f.value(0);
         QTimer::singleShot(ms, &controller, [cable, kind, &controller] {
-            if (kind == "unplug") cable.backend->setLoopbackPlugged("AETHER test cable", false);
+            if (kind == "unplug" || kind == "flap") cable.backend->setLoopbackPlugged("AETHER test cable", false);
             if (kind == "refcut") cable.referenceCut->store(true);
+            if (kind == "misdelay" && !controller.tfController()->list().empty())  // a wrong delay: coherence collapses
+                controller.tfController()->setDelay(controller.tfController()->list().front()->id(), 60.0);
             controller.logEvent("Test", "injected fault: " + kind);
+        });
+        if (kind == "flap")  // a 3 s outage: the device comes back on its own
+            QTimer::singleShot(ms + 3000, &controller, [cable, &controller] {
+                cable.backend->setLoopbackPlugged("AETHER test cable", true);
+                controller.logEvent("Test", "virtual cable plugged in again");
+            });
+    }
+    if (parser.isSet(logOpt) && parser.isSet(scriptOpt)) {
+        // Testing aid: record a short SPL log (through any injected fault), then open it in the stored-log viewer.
+        QTimer::singleShot(1000, &controller, [&controller] { controller.splController()->startLogging("demo log (virtual cable)"); });
+        QTimer::singleShot(9000, &controller, [&controller] {
+            controller.splController()->stopLogging();
+            const auto logs = controller.library().splLogs();
+            if (!logs.empty()) controller.splController()->viewLog(logs.front().id);
         });
     }
     if (parser.isSet(sessionOpt))
@@ -132,6 +202,9 @@ int main(int argc, char** argv) {
     else if (parser.isSet(restoreOpt) ||
              (!testMode && !parser.isSet(noRestoreOpt) && !controller.recoveryAvailable() && controller.restoreOnStart()))
         controller.restoreLastWorkspace();  // after a crash the recovery dialog asks instead
+
+    if (parser.isSet(alignOpt)) demoAlignment(controller);
+    if (parser.isSet(unwrapOpt)) controller.tfController()->setUnwrapPhase(true);
 
     QQmlApplicationEngine engine;
     qmlRegisterSingletonInstance("AetherBackend", 1, 0, "App", &controller);
@@ -147,15 +220,20 @@ int main(int argc, char** argv) {
         controller.openOutput("loopback:AETHER test cable", 48000, 512, false, false);
         const int ref = controller.channelByKey("loopback:AETHER test cable#0");
         const int meas = controller.channelByKey("loopback:AETHER test cable#1");
-        controller.rtaController()->addEngine(meas);
+        const bool tone = parser.isSet(toneOpt);
+        controller.rtaController()->addEngine(tone ? ref : meas);  // input 1 carries the generator signal unaltered
         QVariantMap cfg;
         cfg["bandFraction"] = 0;
+        if (tone) cfg["harmonicAnalysis"] = true;
         controller.rtaController()->setConfig(controller.rtaController()->list().front()->id(), cfg);
         const int tf = controller.tfController()->addEngine(ref, meas);
+        if (parser.isSet(calOpt)) controller.applyManual(meas, parser.value(calOpt).toDouble(), {{"microphone", "test (virtual)"}});
         controller.splController()->addMeter(meas);
         QVariantMap gen;
         gen["outputDeviceId"] = "loopback:AETHER test cable";
         gen["routes"] = QVariantList{QVariantMap{{"channel", 0}, {"trimDb", 0.0}, {"enabled", true}}};
+        if (tone)
+            gen["signal"] = QVariantMap{{"type", "Sine"}, {"frequency", parser.value(toneOpt).toDouble()}, {"levelDbfs", engine::kDefaultGeneratorLevelDbfs}};
         controller.genController()->apply(gen);
         controller.genController()->enable();
         QTimer::singleShot(2500, &controller, [&controller, tf] { controller.tfController()->findDelay(tf); });

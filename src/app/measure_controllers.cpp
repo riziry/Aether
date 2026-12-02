@@ -2,8 +2,11 @@
 #include "controllers.hpp"
 
 #include "aether/data/json_io.hpp"
+#include "aether/dsp/align.hpp"
+#include "aether/dsp/transfer.hpp"
 
 #include <QDateTime>
+#include <QSettings>
 #include <QUrl>
 
 #include <cmath>
@@ -21,6 +24,17 @@ QColor dimmed(QColor c) {
     return c;
 }
 }  // namespace
+
+double meanCoherence(const engine::TransferResult& r, double lo, double hi) {
+    double s = 0.0;
+    int n = 0;
+    for (std::size_t i = 0; i < r.freq.size() && i < r.coherence.size(); ++i)
+        if (r.freq[i] >= lo && r.freq[i] <= hi) {
+            s += r.coherence[i];
+            ++n;
+        }
+    return n ? s / n : 0.0;
+}
 
 QVariantMap makeAlert(int engineId, const QString& level, const QString& text) {
     QVariantMap m;
@@ -55,9 +69,151 @@ QVariantList TraceController::traces() const {
         m["source"] = q(t.source);
         m["notes"] = q(t.notes);
         m["points"] = static_cast<int>(t.kind == data::TraceKind::Impulse ? t.ir.size() : t.freq.size());
+        m["delayMs"] = t.delayMs;
+        m["alignDelayMs"] = t.alignDelayMs;
+        m["alignGainDb"] = t.alignGainDb;
+        m["alignInvert"] = t.alignInvert;
         r << m;
     }
     return r;
+}
+
+// --- alignment (field audit R2-D1) ------------------------------------------------------------------------
+namespace {
+dsp::SourceResponse sourceOf(const data::Trace& t) {
+    return {t.freq, t.magnitudeDb, t.phaseDeg, t.delayMs, t.alignDelayMs, t.alignGainDb, t.alignInvert};
+}
+
+// Writes a complex response (absolute time base) into a trace, re-compensated by `delayMs` so it overlays
+// traces captured with that compensation.
+void fillFromComplex(data::Trace& t, const std::vector<double>& grid, const std::vector<dsp::Complex>& h, double delayMs) {
+    t.freq.clear();
+    t.magnitudeDb.clear();
+    t.phaseDeg.clear();
+    for (std::size_t i = 0; i < grid.size(); ++i) {
+        if (std::abs(h[i]) == 0.0) continue;
+        const auto v = h[i] * std::polar(1.0, dsp::kTwoPi * grid[i] * delayMs * 1e-3);
+        t.freq.push_back(grid[i]);
+        t.magnitudeDb.push_back(static_cast<float>(dsp::amplitudeToDb(std::abs(v))));
+        t.phaseDeg.push_back(static_cast<float>(dsp::radToDeg(std::arg(v))));
+    }
+    std::vector<dsp::Complex> hc(t.freq.size());
+    for (std::size_t i = 0; i < hc.size(); ++i) hc[i] = std::polar(dsp::dbToAmplitude(t.magnitudeDb[i]), dsp::degToRad(t.phaseDeg[i]));
+    const auto gd = dsp::groupDelay(t.freq, hc);
+    t.groupDelayMs.assign(gd.size(), 0.0f);
+    for (std::size_t i = 0; i < gd.size(); ++i) t.groupDelayMs[i] = static_cast<float>(gd[i] * 1000.0);
+}
+}  // namespace
+
+void TraceController::setAlignment(const QString& id, double delayMs, double gainDb, bool invert) {
+    if (auto* t = find(id)) {
+        t->alignDelayMs = delayMs;
+        t->alignGainDb = gainDb;
+        t->alignInvert = invert;
+        emit tracesChanged();
+        app_->tfController()->refreshCurves();
+    }
+}
+
+QVariantMap TraceController::align(const QString& idA, const QString& idB, double fLo, double fHi, double maxDelayMs, bool allowInvert) {
+    QVariantMap m;
+    const auto* a = find(idA);
+    const auto* b = find(idB);
+    if (!a || !b || a == b || a->kind != data::TraceKind::Transfer || b->kind != data::TraceKind::Transfer) {
+        m["ok"] = false;
+        m["text"] = "Choose two different transfer-function traces.";
+        return m;
+    }
+    // Alignment is searched for B with its offsets cleared, A as it is drawn (including its offsets).
+    data::Trace bClear = *b;
+    bClear.alignDelayMs = 0.0;
+    bClear.alignInvert = false;
+    const auto& grid = a->freq;
+    const auto ra = dsp::responseOnGrid(sourceOf(*a), grid);
+    const auto rb = dsp::responseOnGrid(sourceOf(bClear), grid);
+    const auto r = dsp::findAlignment(grid, ra, rb, fLo, fHi, maxDelayMs, allowInvert);
+    m["ok"] = r.valid;
+    if (!r.valid) {
+        m["text"] = q(r.message);
+        return m;
+    }
+    m["delayMs"] = r.delayMs;
+    m["invert"] = r.invert;
+    m["efficiency"] = r.efficiencyPercent;
+    m["gainDb"] = r.gainOverLouderDb;
+    m["alternativeMs"] = r.alternativeDelayMs;
+    m["alternativeInvert"] = r.alternativeInvert;
+    m["alternativeEfficiency"] = r.alternativeEfficiencyPercent;
+    m["phaseDiff"] = r.phaseDifferenceDeg;
+    const QString nameA = q(a->name), nameB = q(b->name);
+    QString how = r.delayMs >= 0.0 ? QString("Delay %1 by %2 ms").arg(nameB).arg(r.delayMs, 0, 'f', 2)
+                                   : QString("Delay %1 by %2 ms (or take %2 ms off %3)").arg(nameA).arg(-r.delayMs, 0, 'f', 2).arg(nameB);
+    if (r.invert) how += QString(" and invert the polarity of %1").arg(nameB);
+    m["text"] = QString("%1. Sum %2 % of an ideal in-phase sum over %3-%4 Hz (%5 dB over the louder source alone). "
+                        "Next-best solution: %6 ms%7 (%8 %). %9")
+                    .arg(how)
+                    .arg(r.efficiencyPercent, 0, 'f', 0)
+                    .arg(fLo, 0, 'f', 0)
+                    .arg(fHi, 0, 'f', 0)
+                    .arg(r.gainOverLouderDb, 0, 'f', 1)
+                    .arg(r.alternativeDelayMs, 0, 'f', 2)
+                    .arg(r.alternativeInvert ? ", inverted" : "")
+                    .arg(r.alternativeEfficiencyPercent, 0, 'f', 0)
+                    .arg(a->delayMs != b->delayMs
+                             ? QString("Captures used different delay compensation (%1 / %2 ms); compared on the common time base.")
+                                   .arg(a->delayMs, 0, 'f', 3)
+                                   .arg(b->delayMs, 0, 'f', 3)
+                             : QString());
+    return m;
+}
+
+QString TraceController::combine(const QString& idA, const QString& idB, bool difference) {
+    const auto* a = find(idA);
+    const auto* b = find(idB);
+    if (!a || !b || a == b || a->kind != data::TraceKind::Transfer || b->kind != data::TraceKind::Transfer)
+        return "Choose two different transfer-function traces.";
+    const auto& grid = a->freq;
+    const auto ra = dsp::responseOnGrid(sourceOf(*a), grid);
+    const auto rb = dsp::responseOnGrid(sourceOf(*b), grid);
+    data::Trace t;
+    t.id = data::newId();
+    t.kind = data::TraceKind::Transfer;
+    t.createdUtc = data::nowUtc();
+    t.sampleRate = a->sampleRate;
+    t.delayMs = a->delayMs;
+    t.color = difference ? "#FFD54F" : "#FFFFFF";
+    std::vector<dsp::Complex> h(grid.size());
+    std::vector<float> cohAll(grid.size(), 0.0f);
+    auto cohAt = [](const data::Trace& s, double f) {
+        if (s.coherence.size() != s.freq.size() || s.freq.empty()) return 1.0;
+        auto it = std::lower_bound(s.freq.begin(), s.freq.end(), f);
+        const auto k = static_cast<std::size_t>(std::min<std::ptrdiff_t>(it - s.freq.begin(), static_cast<std::ptrdiff_t>(s.freq.size()) - 1));
+        return static_cast<double>(s.coherence[k]);
+    };
+    for (std::size_t i = 0; i < grid.size(); ++i) {
+        if (std::abs(ra[i]) == 0.0 || std::abs(rb[i]) == 0.0) continue;
+        // sum: the acoustic summation of both sources; difference: A relative to B (level and phase difference)
+        h[i] = difference ? ra[i] / rb[i] : ra[i] + rb[i];
+        cohAll[i] = static_cast<float>(dsp::combinedCoherence(ra[i], rb[i], cohAt(*a, grid[i]), cohAt(*b, grid[i]), difference));
+    }
+    fillFromComplex(t, grid, h, difference ? 0.0 : a->delayMs);
+    if (difference) t.delayMs = 0.0;
+    t.coherence.clear();
+    for (std::size_t i = 0; i < grid.size(); ++i)
+        if (std::abs(h[i]) != 0.0) t.coherence.push_back(cohAll[i]);
+    auto off = [](const data::Trace& s) {
+        QString o;
+        if (s.alignDelayMs != 0.0) o += QString(" %1%2 ms").arg(s.alignDelayMs > 0 ? "+" : "").arg(s.alignDelayMs, 0, 'f', 2);
+        if (s.alignGainDb != 0.0) o += QString(" %1%2 dB").arg(s.alignGainDb > 0 ? "+" : "").arg(s.alignGainDb, 0, 'f', 1);
+        if (s.alignInvert) o += " inv";
+        return o;
+    };
+    t.name = (difference ? "Δ " : "Σ ") + a->name + off(*a).toStdString() + (difference ? " / " : " + ") + b->name + off(*b).toStdString();
+    t.source = difference ? "difference (A/B)" : "predicted sum";
+    t.notes = difference ? "Level and phase of A relative to B on the common time base, offsets applied."
+                         : "Predicted acoustic sum of A and B on the common time base, offsets applied. Verify by measuring both together.";
+    add(std::move(t));
+    return {};
 }
 
 QVariantList TraceController::targets() const {
@@ -91,31 +247,114 @@ void TraceController::setAll(std::vector<data::Trace> t, std::vector<data::Targe
     emit targetsChanged();
 }
 
+// A source's phase means nothing where it has no energy: it is hidden 40 dB below the trace's own peak. In
+// the unwrapped view, points with coherence below 30 % are left out as well: unwrapping through noise adds
+// random whole turns to the rest of the curve (see dsp::unwrapForDisplay).
+constexpr float kPhaseHideDb = 40.0f;
+constexpr float kUnwrapMinCoherence = 0.3f;
+
+static std::vector<bool> phaseShown(std::span<const float> magnitudeDb, std::span<const float> coherence, bool unwrapped, float minCoherence) {
+    float peakDb = -1e9f;
+    for (float m : magnitudeDb) peakDb = std::max(peakDb, m);
+    std::vector<bool> shown(magnitudeDb.size());
+    for (std::size_t i = 0; i < shown.size(); ++i)
+        shown[i] = magnitudeDb[i] >= peakDb - kPhaseHideDb && (!unwrapped || coherence.size() != shown.size() || coherence[i] >= minCoherence);
+    return shown;
+}
+
+const data::Trace* TraceController::timeBaseTrace() const {
+    for (const auto& t : traces_)
+        if (t.visible && t.kind == data::TraceKind::Transfer) return &t;
+    return nullptr;
+}
+
+void TraceController::setCommonTimeBase(bool on) {
+    commonTimeBase_ = on;
+    emit tracesChanged();
+    app_->tfController()->refreshCurves();
+}
+
+QString TraceController::timeBaseNote() const {
+    const auto* ref = timeBaseTrace();
+    if (!ref) return {};
+    bool differ = false;
+    for (const auto& t : traces_)
+        if (t.visible && t.kind == data::TraceKind::Transfer && t.delayMs != ref->delayMs) differ = true;
+    if (!differ) return {};
+    return commonTimeBase_ ? QString("Phase shown on the time base of \"%1\" (%2 ms); the traces were captured with different delays.")
+                                 .arg(q(ref->name))
+                                 .arg(ref->delayMs, 0, 'f', 3)
+                           : QString("Traces captured with different delays are drawn as captured: their phases are not comparable.");
+}
+
+std::vector<double> TraceController::drawnValues(const data::Trace& t, int plotKind) const {
+    const std::vector<float>* ys = nullptr;
+    switch (plotKind) {
+        case PlotView::Magnitude:
+        case PlotView::Spectrum: ys = &t.magnitudeDb; break;
+        case PlotView::Phase: ys = &t.phaseDeg; break;
+        case PlotView::Coherence: ys = &t.coherence; break;
+        case PlotView::GroupDelay: ys = &t.groupDelayMs; break;
+        default: break;
+    }
+    if (!ys || ys->size() != t.freq.size() || t.magnitudeDb.size() != t.freq.size()) return {};
+    const auto* base = t.kind == data::TraceKind::Transfer && commonTimeBase_ ? timeBaseTrace() : nullptr;
+    const bool offset = t.kind == data::TraceKind::Transfer && (t.alignDelayMs != 0.0 || t.alignGainDb != 0.0 || t.alignInvert);
+    // Extra delay drawn into phase and group delay: alignment offset plus, on a common time base, the
+    // difference between this trace's capture delay and the base trace's.
+    const double extraMs = t.kind == data::TraceKind::Transfer ? t.alignDelayMs + (base ? t.delayMs - base->delayMs : 0.0) : 0.0;
+    std::vector<double> y(t.freq.size());
+    for (std::size_t i = 0; i < t.freq.size(); ++i) {
+        double v = (*ys)[i];
+        if (offset && plotKind == PlotView::Magnitude) v += t.alignGainDb;
+        if (plotKind == PlotView::GroupDelay) v += extraMs;
+        if (plotKind == PlotView::Phase && (extraMs != 0.0 || t.alignInvert))
+            v = dsp::radToDeg(dsp::wrapPhase(dsp::degToRad(v) - dsp::kTwoPi * t.freq[i] * extraMs * 1e-3 + (t.alignInvert ? dsp::kPi : 0.0)));
+        if (plotKind == PlotView::Coherence) v *= 100.0;
+        y[i] = v;
+    }
+    return y;
+}
+
+dsp::PhaseCurve TraceController::phaseReference() const {
+    dsp::PhaseCurve ref;
+    const auto* t = timeBaseTrace();
+    if (!t) return ref;
+    const auto y = drawnValues(*t, PlotView::Phase);
+    if (y.empty()) return ref;
+    ref.freq = t->freq;
+    ref.deg = dsp::unwrapForDisplay(t->freq, y, phaseShown(t->magnitudeDb, t->coherence, true, kUnwrapMinCoherence));
+    return ref;
+}
+
 QVector<PlotCurve> TraceController::traceCurves(data::TraceKind kind, int plotKind) const {
     QVector<PlotCurve> r;
+    // Unwrapped view: the time-base trace is anchored at 1 kHz, the others are matched to it by whole turns.
+    const bool unwrapped = kind == data::TraceKind::Transfer && plotKind == PlotView::Phase && unwrapPhase;
+    const data::Trace* refTrace = unwrapped ? timeBaseTrace() : nullptr;
+    const dsp::PhaseCurve ref = refTrace ? phaseReference() : dsp::PhaseCurve{};
     for (const auto& t : traces_) {
         if (!t.visible || t.kind != kind) continue;
+        auto y = drawnValues(t, plotKind);
+        if (y.empty()) continue;
         PlotCurve c;
-        c.name = q(t.name);
+        const bool offset = t.kind == data::TraceKind::Transfer && (t.alignDelayMs != 0.0 || t.alignGainDb != 0.0 || t.alignInvert);
+        c.name = q(t.name) + (offset ? QString(" (offset)") : QString());
         c.color = QColor(q(t.color));
         c.width = 1.3f;
         c.dashed = false;
-        const std::vector<float>* ys = nullptr;
-        switch (plotKind) {
-            case PlotView::Magnitude:
-            case PlotView::Spectrum: ys = &t.magnitudeDb; break;
-            case PlotView::Phase: ys = &t.phaseDeg; break;
-            case PlotView::Coherence: ys = &t.coherence; break;
-            case PlotView::GroupDelay: ys = &t.groupDelayMs; break;
-            default: break;
-        }
-        if (!ys || ys->size() != t.freq.size()) continue;
+        const bool hideWeak = t.kind == data::TraceKind::Transfer && (plotKind == PlotView::Phase || plotKind == PlotView::GroupDelay);
+        std::vector<bool> shown;
+        if (hideWeak) shown = phaseShown(t.magnitudeDb, t.coherence, unwrapped, kUnwrapMinCoherence);
+        if (unwrapped) y = &t == refTrace && ref.deg.size() == y.size() ? ref.deg : dsp::unwrapForDisplay(t.freq, y, shown, 1000.0, refTrace ? &ref : nullptr);
         c.points.reserve(static_cast<int>(t.freq.size()));
         for (std::size_t i = 0; i < t.freq.size(); ++i) {
-            double y = (*ys)[i];
-            if (plotKind == PlotView::Coherence) y *= 100.0;
-            if (plotKind == PlotView::Phase && i > 0 && std::abs(y - (*ys)[i - 1]) > 180.0) c.points << QPointF(t.freq[i], kNaN);
-            c.points << QPointF(t.freq[i], y);
+            if (hideWeak && !shown[i]) {
+                c.points << QPointF(t.freq[i], kNaN);
+                continue;
+            }
+            if (plotKind == PlotView::Phase && !unwrapped && i > 0 && std::abs(y[i] - y[i - 1]) > 180.0) c.points << QPointF(t.freq[i], kNaN);
+            c.points << QPointF(t.freq[i], y[i]);
         }
         r << c;
     }
@@ -374,11 +613,13 @@ QVariantList RtaController::engines() const {
         m["active"] = e->active();
         m["channel"] = c.channel;
         m["channelName"] = app_->channelLabel(c.channel);
-        m["state"] = !e->active() ? "paused" : isStale(*e) ? "no data" : "";
+        m["state"] = stateOf(*e);
         r << m;
     }
     return r;
 }
+
+QString RtaController::stateOf(const engine::SpectrumEngine& e) const { return !e.active() ? "paused" : isStale(e) ? "no data" : ""; }
 
 bool RtaController::isStale(const engine::SpectrumEngine& e) const {
     if (!e.active()) return false;
@@ -473,8 +714,13 @@ void RtaController::tick() {
         alerts << makeAlert(e->id(), "alarm",
                             QString("NO DATA — %1: %2; the trace is frozen (%3 s old)").arg(q(e->name()), why).arg(seen_[e->id()].age(), 0, 'f', 0));
     }
-    if (alerts != alerts_) {
+    // The engine list shows each engine's state. Refresh it whenever a state changes, not only with the banners:
+    // an engine created before the first tick (start-up, restore) would otherwise keep its initial "no data".
+    QStringList states;
+    for (const auto& e : engines_) states << stateOf(*e);
+    if (alerts != alerts_ || states != engineStates_) {
         alerts_ = alerts;
+        engineStates_ = states;
         emit alertsChanged();
         emit enginesChanged();
         changed = true;
@@ -497,6 +743,9 @@ void RtaController::tick() {
                     r["thdPercent"] = res->harmonics.thdPercent();
                     r["thdnPercent"] = res->harmonics.thdnPercent();
                     r["fundamental"] = res->harmonics.fundamentalHz;
+                    // Tone level from the power of the fundamental's whole main lobe: unlike a spectral line it
+                    // does not depend on where the tone falls between bins (Hann: up to 1.4 dB low half a bin off).
+                    r["toneLevel"] = dsp::meanSquareToDbfs(res->harmonics.fundamentalPower) + res->offsetDb;
                     QVariantList h;
                     for (std::size_t i = 0; i < res->harmonics.harmonicDbRel.size(); ++i) h << res->harmonics.harmonicDbRel[i];
                     r["harmonics"] = h;
@@ -767,8 +1016,16 @@ QString TransferController::capture(int id) {
         auto t = data::traceFromTransfer(*r, name + " " + localClock(), name);
         t.channels = channels;
         t.settings = settings;
+        // Quality check at capture time (field audit AUD-20): a capture is a decision record, so say when it is weak.
+        QString warning;
+        const double coh = meanCoherence(*r, 100.0, 10000.0);
+        if (r->referenceLost || r->measurementLost || r->stale)
+            warning = "Captured, but the measurement was not live (input lost) — this is the last valid data.";
+        else if (coh < kLowCoherence)
+            warning = QString("Captured, but coherence is low (%1 %, 100 Hz-10 kHz): check the delay (F), noise and level.").arg(coh * 100.0, 0, 'f', 0);
+        if (!warning.isEmpty()) t.notes = (t.notes.empty() ? "" : t.notes + "\n") + warning.toStdString();
         app_->tracesController()->add(std::move(t));
-        return {};
+        return warning;
     };
     for (auto& e : engines_)
         if (e->id() == id)
@@ -800,9 +1057,38 @@ void TransferController::tick() {
         }
     // Signal integrity banners: never let a frozen trace look live.
     QVariantList alerts;
+    const auto now = std::chrono::steady_clock::now();
     auto alertFor = [&](int id, const std::string& name, bool active, const engine::TransferResult* r) {
         const QString state = signalState(id, active, r);
-        if (state.isEmpty() || state == "paused") return;
+        if (state == "paused") {
+            lowCoherenceSince_.erase(id);
+            return;
+        }
+        if (state.isEmpty()) {
+            // Live but weak (field audit AUD-20): coherence below 60 % for 3 s means the trace is not trustworthy;
+            // the most common cause in the field is an uncompensated delay.
+            const double coh = r ? meanCoherence(*r, 100.0, 10000.0) : 1.0;
+            if (coh >= kLowCoherence) {
+                lowCoherenceSince_.erase(id);
+                return;
+            }
+            const auto since = lowCoherenceSince_.try_emplace(id, now).first->second;
+            if (now - since < std::chrono::seconds(3)) return;
+            // The commonest cause is a delay that does not match: say so when the finder disagrees with it.
+            QString hint = "Find the delay (F), check noise, level and reverberation";
+            for (const auto& e : engines_)
+                if (e->id() == id)
+                    if (const auto ds = e->delayStatus(); ds.last && ds.last->valid && std::abs(ds.last->delaySeconds * 1000.0 - e->delayMs()) > 0.5)
+                        hint = QString("The delay finder last found %1 ms but %2 ms is applied: press F to find the delay again")
+                                   .arg(ds.last->delaySeconds * 1000.0, 0, 'f', 3)
+                                   .arg(e->delayMs(), 0, 'f', 3);
+            alerts << makeAlert(id, "warn",
+                                QString("LOW COHERENCE — %1: mean %2 % (100 Hz-10 kHz). %3 before trusting or capturing this trace.")
+                                    .arg(q(name))
+                                    .arg(coh * 100.0, 0, 'f', 0)
+                                    .arg(hint));
+            return;
+        }
         const double age = r && r->lastFrameSeconds >= 0.0 ? r->publishedSeconds - r->lastFrameSeconds : seen_[id].age();
         QString text;
         if (state == "waiting for signal") {
@@ -826,8 +1112,13 @@ void TransferController::tick() {
     };
     for (const auto& e : engines_) alertFor(e->id(), e->name(), e->active(), e->result().get());
     for (const auto& e : averages_) alertFor(e->id(), e->name(), e->active(), e->result().get());
-    if (alerts != alerts_) {
+    // Refresh the engine list whenever an engine's state changes (see RtaController::tick).
+    QStringList states;
+    for (const auto& e : engines_) states << signalState(e->id(), e->active(), e->result().get());
+    for (const auto& e : averages_) states << signalState(e->id(), e->active(), e->result().get());
+    if (alerts != alerts_ || states != engineStates_) {
         alerts_ = alerts;
+        engineStates_ = states;
         emit alertsChanged();
         emit enginesChanged();
         changed = true;
@@ -880,7 +1171,8 @@ void TransferController::tick() {
     if (changed) emit curvesChanged();
 }
 
-QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim) const {
+QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult& r, int kind, const QString& name, const QColor& col, bool dim,
+                                                   dsp::PhaseCurve* phaseRef) const {
     QVector<PlotCurve> out;
     PlotCurve c;
     c.name = name;
@@ -893,30 +1185,146 @@ QVector<PlotCurve> TransferController::engineCurves(const engine::TransferResult
         return out;
     }
     const std::size_t n = r.freq.size();
+    const bool unwrap = kind == PlotView::Phase && app_->tracesController()->unwrapPhase && r.magnitudeDb.size() == n && r.phaseDeg.size() == n;
+    std::vector<double> phase;
+    if (unwrap) {
+        // Only points with signal take part (as for traces; a coherence blank threshold above 30 % applies too).
+        const auto shown = phaseShown(r.magnitudeDb, r.coherence, true, static_cast<float>(std::max(0.3, coherenceBlank_)));
+        const bool matched = phaseRef && !phaseRef->freq.empty();
+        phase = dsp::unwrapForDisplay(r.freq, std::vector<double>(r.phaseDeg.begin(), r.phaseDeg.end()), shown, 1000.0, matched ? phaseRef : nullptr);
+        if (phaseRef && !matched) *phaseRef = dsp::PhaseCurve{r.freq, phase};
+    }
     c.points.reserve(static_cast<int>(n));
     for (std::size_t i = 0; i < n; ++i) {
         const bool blank = coherenceBlank_ > 0.0 && r.coherence[i] < coherenceBlank_;
         double y;
         switch (kind) {
-            case PlotView::Phase: y = r.phaseDeg[i]; break;
+            case PlotView::Phase: y = unwrap ? phase[i] : r.phaseDeg[i]; break;
             case PlotView::Coherence: y = r.coherence[i] * 100.0; break;
             case PlotView::GroupDelay: y = r.groupDelayMs[i]; break;
             default: y = r.magnitudeDb[i]; break;
         }
         if (blank && kind != PlotView::Coherence) y = kNaN;
-        if (kind == PlotView::Phase && i > 0 && !std::isnan(y) && std::abs(y - r.phaseDeg[i - 1]) > 180.0) c.points << QPointF(r.freq[i], kNaN);
+        if (kind == PlotView::Phase && !unwrap && i > 0 && !std::isnan(y) && std::abs(y - r.phaseDeg[i - 1]) > 180.0) c.points << QPointF(r.freq[i], kNaN);
         c.points << QPointF(r.freq[i], y);
     }
     out << c;
     return out;
 }
 
+// --- measurement presets ---------------------------------------------------------------------------------
+namespace {
+struct TfPreset {
+    const char* name;
+    const char* description;
+    const char* config;  // JSON subset of TransferConfig
+};
+// Built-in jobs. Sizes at 48 kHz; MTW scales with the sample rate.
+constexpr TfPreset kTfPresets[] = {
+    {"Mains: MTW, 1/24 oct", "Full-range system check and EQ",
+     R"({"multiTimeWindow":true,"averaging":"FIFO","averageFrames":8,"smoothingFraction":24,"delayFinderLowHz":100,"delayFinderHighHz":10000,"delaySearchMs":1000,"trackDelay":false})"},
+    {"Subwoofer: 64K FFT, 1/12 oct", "LF resolution for subs and crossover work; finder band 20-150 Hz",
+     R"({"multiTimeWindow":false,"fftSize":65536,"averaging":"FIFO","averageFrames":8,"smoothingFraction":12,"delayFinderLowHz":20,"delayFinderHighHz":150,"delaySearchMs":1000,"trackDelay":false})"},
+    {"Front fill: MTW, 1/12 oct", "Near-field fills; short search range",
+     R"({"multiTimeWindow":true,"averaging":"FIFO","averageFrames":8,"smoothingFraction":12,"delayFinderLowHz":200,"delayFinderHighHz":10000,"delaySearchMs":300,"trackDelay":false})"},
+    {"Delay tower: MTW, tracking", "Long throw; mid band finder, 2 s range, delay tracking on",
+     R"({"multiTimeWindow":true,"averaging":"FIFO","averageFrames":16,"smoothingFraction":12,"delayFinderLowHz":500,"delayFinderHighHz":4000,"delaySearchMs":2000,"trackDelay":true})"},
+    {"Room LF detail: 128K FFT", "Room modes (2.7 s window at 48 kHz)",
+     R"({"multiTimeWindow":false,"fftSize":131072,"averaging":"FIFO","averageFrames":4,"smoothingFraction":24})"},
+    {"Quick look: MTW, 1/6 oct", "Fast, smooth overview",
+     R"({"multiTimeWindow":true,"averaging":"FIFO","averageFrames":4,"smoothingFraction":6})"},
+};
+constexpr const char* kPresetKeys[] = {"multiTimeWindow", "fftSize", "window", "overlap", "averaging", "averageFrames", "averageSeconds",
+                                       "averagingType", "smoothingFraction", "minFrequency", "delayFinderLowHz", "delayFinderHighHz",
+                                       "delaySearchMs", "trackDelay", "trackIntervalSeconds", "stopTrackingWhenStable", "signalGateDbfs",
+                                       "compensateDrift"};
+
+nlohmann::json userTfPresets() {
+    const QString text = QSettings().value("transfer/presets").toString();
+    if (text.isEmpty()) return nlohmann::json::array();
+    try {
+        auto j = nlohmann::json::parse(text.toStdString());
+        return j.is_array() ? j : nlohmann::json::array();
+    } catch (const std::exception&) {
+        return nlohmann::json::array();
+    }
+}
+}  // namespace
+
+QVariantList TransferController::presets() const {
+    QVariantList r;
+    for (const auto& p : kTfPresets) r << QVariantMap{{"name", p.name}, {"description", p.description}, {"builtin", true}};
+    for (const auto& p : userTfPresets())
+        r << QVariantMap{{"name", q(p.value("name", std::string("preset")))}, {"description", "your preset"}, {"builtin", false}};
+    return r;
+}
+
+QString TransferController::applyPreset(int engineId, const QString& name) {
+    nlohmann::json cfg;
+    for (const auto& p : kTfPresets)
+        if (name == p.name) cfg = nlohmann::json::parse(p.config);
+    if (cfg.is_null())
+        for (const auto& p : userTfPresets())
+            if (q(p.value("name", std::string())) == name) cfg = p.value("config", nlohmann::json::object());
+    if (cfg.is_null()) return "preset not found";
+    for (auto& e : engines_)
+        if (e->id() == engineId) {
+            engine::TransferConfig c = e->config();
+            data::fromJson(cfg, c);
+            e->setConfig(c);
+            emit enginesChanged();
+            return {};
+        }
+    return "select an engine first";
+}
+
+QString TransferController::savePreset(int engineId, const QString& name) {
+    if (name.trimmed().isEmpty()) return "give the preset a name";
+    for (const auto& p : kTfPresets)
+        if (name == p.name) return "that name belongs to a built-in preset";
+    for (const auto& e : engines_)
+        if (e->id() == engineId) {
+            const auto all = data::toJson(e->config());
+            nlohmann::json cfg = nlohmann::json::object();
+            for (const char* k : kPresetKeys)
+                if (all.contains(k)) cfg[k] = all[k];
+            auto list = userTfPresets();
+            nlohmann::json out = nlohmann::json::array();
+            for (const auto& p : list)
+                if (q(p.value("name", std::string())) != name) out.push_back(p);
+            out.push_back({{"name", name.toStdString()}, {"config", cfg}});
+            if (!app_->testMode()) QSettings().setValue("transfer/presets", q(out.dump()));
+            emit presetsChanged();
+            return {};
+        }
+    return "select an engine first";
+}
+
+void TransferController::deletePreset(const QString& name) {
+    nlohmann::json out = nlohmann::json::array();
+    for (const auto& p : userTfPresets())
+        if (q(p.value("name", std::string())) != name) out.push_back(p);
+    if (!app_->testMode()) QSettings().setValue("transfer/presets", q(out.dump()));
+    emit presetsChanged();
+}
+
+bool TransferController::unwrapPhase() const { return app_->tracesController()->unwrapPhase; }
+
+void TransferController::setUnwrapPhase(bool on) {
+    app_->tracesController()->unwrapPhase = on;
+    emit settingsChanged();
+    emit curvesChanged();
+}
+
 QVector<PlotCurve> TransferController::curves(int kind) const {
     QVector<PlotCurve> out;
+    // Unwrapped view: live curves are matched to the time-base trace or, without one, to the first live curve.
+    dsp::PhaseCurve phaseRef;
+    if (kind == PlotView::Phase && app_->tracesController()->unwrapPhase) phaseRef = app_->tracesController()->phaseReference();
     auto addEngine = [&](int id, const std::string& name, bool active, const std::shared_ptr<const engine::TransferResult>& r) {
         if (!r || (visible_.contains(id) && !visible_.at(id))) return;
         const QString state = signalState(id, active, r.get());
-        out += engineCurves(*r, kind, q(name), QColor(colorOf(id)), !state.isEmpty() && state != "paused");
+        out += engineCurves(*r, kind, q(name), QColor(colorOf(id)), !state.isEmpty() && state != "paused", &phaseRef);
     };
     for (const auto& e : engines_) addEngine(e->id(), e->name(), e->active(), e->result());
     for (const auto& e : averages_) addEngine(e->id(), e->name(), e->active(), e->result());
