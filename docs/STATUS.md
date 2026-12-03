@@ -1,6 +1,6 @@
 # Status
 
-State of AETHER 0.1.0 against the 20 modules of the project brief. "Verified" says how: **unit** (analytic unit
+State of AETHER 1.0.0 against the 20 modules of the project brief. "Verified" says how: **unit** (analytic unit
 tests), **integration** (end-to-end through the engine with the virtual loopback cable), **hardware** (run against
 the real devices of the development machine), **UI** (rendered and checked in offscreen screenshots driven by real
 engine data). Buttons were not clicked by an automated driver; every control is wired to the engine call named on

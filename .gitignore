@@ -4,3 +4,5 @@ CMakeUserPresets.json
 *.user
 .vs/
 compile_commands.json
+# Installers: publish them as GitHub release assets, not in the repository
+/dist/

@@ -601,7 +601,7 @@ public:
     Q_INVOKABLE void cancelSplSchedule();
 
     // For screenshots / automation
-    Q_INVOKABLE QString version() const { return "0.1.0"; }
+    Q_INVOKABLE QString version() const { return "1.0.0"; }
 
 signals:
     void automationChanged();

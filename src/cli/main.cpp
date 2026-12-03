@@ -482,7 +482,7 @@ int main(int argc, char** argv) {
         if (cmd == "generate") return cmdGenerate(a);
         if (cmd == "log-verify") return cmdLogVerify(a);
         if (cmd == "version") {
-            print("AETHER 0.1.0 - GPL-3.0-or-later\n");
+            print("AETHER 1.0.0 - GPL-3.0-or-later\n");
             return 0;
         }
     } catch (const std::exception& e) {

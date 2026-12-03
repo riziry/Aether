@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Aether
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "AETHER - open-source acoustic measurement and analysis platform"
     LANGUAGES C CXX)
 

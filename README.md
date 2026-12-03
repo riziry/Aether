@@ -15,7 +15,7 @@ noise monitoring.
 > technical references. It is **not** a certified instrument: software calibration does not make a measurement
 > chain class 1 or class 2. See [docs/CALIBRATION.md](docs/CALIBRATION.md).
 
-**Status:** version 0.1.0. Verified with simulated and recorded signals and on the development machine's own audio
+**Status:** version 1.0.0. Verified with simulated and recorded signals and on the development machine's own audio
 hardware. It has not yet been validated against a calibrated measurement chain or a real PA system. What works,
 how it was verified, and what is missing: [docs/STATUS.md](docs/STATUS.md).
 
@@ -27,6 +27,7 @@ file from a local copy, or use the app.
 
 ## Contents
 
+- [Download and install](#download-and-install)
 - [Screenshots](#screenshots)
 - [Features](#features)
 - [Building](#building)
@@ -36,6 +37,31 @@ file from a local copy, or use the app.
 - [Testing](#testing)
 - [Documentation](#documentation)
 - [Licence](#licence)
+
+## Download and install
+
+1. Download `AETHER-Setup-1.0.0.exe` from the [releases page](https://github.com/riziry/Aether/releases).
+2. Double-click it and follow the wizard: *Next*, accept the license, *Next*, *Install*, *Finish*.
+   - It installs for your Windows user, in `%LOCALAPPDATA%\Programs\AETHER`. No administrator rights are needed.
+   - It adds AETHER to the Start menu and, optionally, the desktop.
+   - The wizard is in Indonesian when Windows is set to Indonesian, otherwise in English.
+3. **"Windows protected your PC":** the installer is not code-signed yet, so SmartScreen may warn on first run.
+   Click *More info*, then *Run anyway*.
+
+To remove AETHER, use *Settings > Apps > AETHER > Uninstall*. Your sessions, traces and logs in
+`%LOCALAPPDATA%\AETHER` are kept.
+
+For IT deployment, the installer also runs silently:
+- `AETHER-Setup-1.0.0.exe /S [/D=<folder>] [/NODESKTOP] [/NOSTARTMENU]` installs;
+- `"<folder>\uninstall.exe" /S` uninstalls.
+
+To build the installer yourself:
+
+```powershell
+installer\build-installer.ps1 -QtBin C:\Qt\6.12.1\mingw_64\bin -MinGWBin C:\Qt\Tools\mingw1510_64\bin
+```
+
+It creates `dist\v1.0.0\AETHER-Setup-1.0.0.exe` and a SHA-256 checksum file.
 
 ## Screenshots
 
