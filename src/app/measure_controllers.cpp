@@ -3,6 +3,7 @@
 
 #include "aether/data/json_io.hpp"
 #include "aether/dsp/align.hpp"
+#include "aether/dsp/assist.hpp"
 #include "aether/dsp/transfer.hpp"
 
 #include <QDateTime>
@@ -217,6 +218,92 @@ QString TraceController::combine(const QString& idA, const QString& idB, bool di
                          : "Predicted acoustic sum of A and B on the common time base, offsets applied. Verify by measuring both together.";
     add(std::move(t));
     return {};
+}
+
+QVariantMap TraceController::suggestEq(const QString& traceId, const QString& targetId, int maxBands, double maxBoostDb) {
+    QVariantMap m;
+    m["ok"] = false;
+    const auto* t = find(traceId);
+    const data::TargetCurve* target = nullptr;
+    for (const auto& c : targets_)
+        if (q(c.id) == targetId) target = &c;
+    if (!t || t->kind != data::TraceKind::Transfer || t->freq.size() < 8 || t->magnitudeDb.size() != t->freq.size()) {
+        m["text"] = "Choose a transfer-function trace.";
+        return m;
+    }
+    if (!target || target->points.empty()) {
+        m["text"] = "Choose a target curve.";
+        return m;
+    }
+    // Deviation from the target, 1/6-octave smoothed (EQ follows the trend, not every comb-filter ripple), with
+    // the target first moved to the trace's level: EQ shapes the response, the level is set elsewhere.
+    const std::size_t n = t->freq.size();
+    std::vector<double> pre(n + 1, 0.0);
+    for (std::size_t i = 0; i < n; ++i) pre[i + 1] = pre[i] + t->magnitudeDb[i];
+    const double half = std::pow(2.0, 1.0 / 12.0);
+    const double offset = data::fitTargetOffset(*target, t->freq, t->magnitudeDb);
+    std::vector<double> dev(n);
+    for (std::size_t i = 0, lo = 0, hi = 0; i < n; ++i) {
+        while (lo < i && t->freq[lo] < t->freq[i] / half) ++lo;
+        while (hi < n && t->freq[hi] <= t->freq[i] * half) ++hi;
+        dev[i] = (pre[hi] - pre[lo]) / static_cast<double>(hi - lo) - (target->at(t->freq[i]) + offset);
+    }
+    dsp::EqOptions o;
+    o.maxBands = std::clamp(maxBands, 1, 16);
+    o.maxBoostDb = std::clamp(maxBoostDb, 0.0, 6.0);
+    o.fLo = std::max(60.0, t->freq.front());
+    o.fHi = std::min(16000.0, t->freq.back());
+    const auto s = dsp::suggestEq(t->freq, dev, o);
+    // The predicted result: magnitude plus the bands' response, phase plus their (minimum) phase.
+    data::Trace p = *t;
+    p.id = data::newId();
+    p.name = t->name + " + suggested EQ";
+    p.color = "#81C784";
+    p.createdUtc = data::nowUtc();
+    p.source = "predicted EQ";
+    for (std::size_t i = 0; i < n; ++i) {
+        double ph = 0.0;
+        for (const auto& b : s.bands) {
+            const double a = std::pow(10.0, b.gainDb / 40.0), x = t->freq[i] / b.frequencyHz;
+            const dsp::Complex h = dsp::Complex(1.0 - x * x, x * a / b.q) / dsp::Complex(1.0 - x * x, x / (a * b.q));
+            ph += std::arg(h);
+        }
+        p.magnitudeDb[i] = static_cast<float>(p.magnitudeDb[i] + s.correctionDb[i]);
+        if (i < p.phaseDeg.size()) p.phaseDeg[i] = static_cast<float>(dsp::radToDeg(dsp::wrapPhase(dsp::degToRad(p.phaseDeg[i]) + ph)));
+    }
+    QVariantList bands;
+    QString list;
+    for (const auto& b : s.bands) {
+        bands << QVariantMap{{"frequency", b.frequencyHz}, {"gain", b.gainDb}, {"q", b.q}};
+        list += QString("%1 Hz %2%3 dB Q %4\n")
+                    .arg(b.frequencyHz >= 1000.0 ? QString::number(b.frequencyHz, 'f', 0) : QString::number(b.frequencyHz, 'f', 1))
+                    .arg(b.gainDb > 0 ? "+" : "")
+                    .arg(b.gainDb, 0, 'f', 1)
+                    .arg(b.q, 0, 'f', 2);
+    }
+    QStringList skipped;
+    for (double f : s.skippedDipsHz) skipped << QString("%1 Hz").arg(f, 0, 'f', 0);
+    p.notes = QString("Predicted with %1 suggested EQ band(s) against \"%2\". Not a measurement: apply the EQ, then measure again.\n%3")
+                  .arg(s.bands.size())
+                  .arg(q(target->name))
+                  .arg(list)
+                  .toStdString();
+    add(std::move(p));
+    m["ok"] = true;
+    m["bands"] = bands;
+    m["rmsBefore"] = s.rmsBeforeDb;
+    m["rmsAfter"] = s.rmsAfterDb;
+    m["text"] = QString("%1 band(s), deviation %2 → %3 dB rms (%4 Hz–%5 kHz, target aligned by %6 dB).\n%7%8")
+                    .arg(s.bands.size())
+                    .arg(s.rmsBeforeDb, 0, 'f', 1)
+                    .arg(s.rmsAfterDb, 0, 'f', 1)
+                    .arg(o.fLo, 0, 'f', 0)
+                    .arg(o.fHi / 1000.0, 0, 'f', 0)
+                    .arg(offset, 0, 'f', 1)
+                    .arg(list)
+                    .arg(skipped.isEmpty() ? QString()
+                                           : QString("Left alone (narrow dips, likely cancellation; move the mic or fix the cause): %1").arg(skipped.join(", ")));
+    return m;
 }
 
 QVariantList TraceController::targets() const {
@@ -640,6 +727,17 @@ QVariantList RtaController::engines() const {
     return r;
 }
 
+void RtaController::setRingOut(bool on) {
+    ringOut_ = on;
+    ringSince_.clear();
+    emit readoutChanged();
+}
+
+void RtaController::setRingThresholdDb(double db) {
+    ringThresholdDb_ = std::clamp(db, 3.0, 40.0);
+    emit readoutChanged();
+}
+
 QString RtaController::stateOf(const engine::SpectrumEngine& e) const { return !e.active() ? "paused" : isStale(e) ? "no data" : ""; }
 
 bool RtaController::isStale(const engine::SpectrumEngine& e) const {
@@ -762,6 +860,28 @@ void RtaController::tick() {
                 r["resolution"] = res->sampleRate / static_cast<double>(res->fftSize);
                 // The window length is the RTA's inherent time smear: a change takes this long to show fully.
                 r["windowMs"] = 1000.0 * static_cast<double>(res->fftSize) / res->sampleRate;
+                if (ringOut_ && !res->lineDb.empty()) {
+                    // Ring-out: narrow peaks standing out from their surroundings, with how long each has been
+                    // there (feedback is a peak that stays and grows, not one that comes and goes with the music).
+                    const auto peaks = dsp::findRingingPeaks(res->freq, res->lineDb, ringThresholdDb_, 8);
+                    const auto now = std::chrono::steady_clock::now();
+                    std::map<long, std::chrono::steady_clock::time_point> still;
+                    QVariantList list;
+                    for (const auto& pk : peaks) {
+                        const long bucket = std::lround(24.0 * std::log2(pk.frequencyHz / 1000.0));  // 1/24 octave
+                        auto since = now;
+                        for (long b = bucket - 1; b <= bucket + 1; ++b)
+                            if (auto it = ringSince_.find(b); it != ringSince_.end()) since = std::min(since, it->second);
+                        still[bucket] = since;
+                        list << QVariantMap{{"frequency", pk.frequencyHz},
+                                            {"note", q(pk.note)},
+                                            {"prominence", pk.prominenceDb},
+                                            {"level", pk.levelDb},
+                                            {"seconds", std::chrono::duration<double>(now - since).count()}};
+                    }
+                    ringSince_ = std::move(still);
+                    r["ringing"] = list;
+                }
                 if (res->harmonics.valid) {
                     r["thdPercent"] = res->harmonics.thdPercent();
                     r["thdnPercent"] = res->harmonics.thdnPercent();

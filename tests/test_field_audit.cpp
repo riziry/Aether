@@ -6,6 +6,7 @@
 #include "aether/audio/ring_buffer.hpp"
 #include "aether/data/json_io.hpp"
 #include "aether/dsp/align.hpp"
+#include "aether/dsp/assist.hpp"
 #include "aether/dsp/biquad.hpp"
 #include "aether/dsp/delay.hpp"
 #include "aether/dsp/generator.hpp"
@@ -16,10 +17,12 @@
 #include "aether/dsp/transfer.hpp"
 #include "aether/dsp/truepeak.hpp"
 #include "aether/engine/audio_engine.hpp"
+#include "aether/engine/line_check.hpp"
 
 #include <catch_amalgamated.hpp>
 
 #include <chrono>
+#include <format>
 #include <mutex>
 #include <thread>
 
@@ -394,6 +397,104 @@ TEST_CASE("R2-D7 tone level does not depend on where the tone falls between bins
     }
 }
 
+TEST_CASE("R3-F1 ring-out finder lists the tones standing out of the noise", "[audit][dsp]") {
+    CHECK(dsp::noteName(440.0) == "A4 +0 c");
+    CHECK(dsp::noteName(261.6256) == "C4 +0 c");
+    CHECK(dsp::noteName(1250.0) == "D#6 +8 c");
+    // 16 averaged Hann frames (16K) of white noise at -40 dBFS, plus three tones (feedback building up).
+    const std::size_t n = 16384;
+    dsp::FrameSpectrum spec(n, dsp::WindowType::Hann);
+    std::vector<double> x(n), p(spec.bins()), acc(spec.bins(), 0.0);
+    const std::array<double, 3> tones{315.0, 1250.7, 4003.0}, levels{-20.0, -25.0, -30.0};
+    auto spectrumDb = [&](bool withTones) {
+        std::fill(acc.begin(), acc.end(), 0.0);
+        dsp::Random rnd(7);
+        for (int frame = 0; frame < 16; ++frame) {
+            for (std::size_t i = 0; i < n; ++i) {
+                const double t = static_cast<double>(frame * n + i) / kFs;
+                double v = rnd.gaussian() * dsp::dbToAmplitude(-40.0) / std::sqrt(2.0);
+                if (withTones)
+                    for (std::size_t k = 0; k < tones.size(); ++k) v += dsp::dbToAmplitude(levels[k]) * std::sin(dsp::kTwoPi * tones[k] * t);
+                x[i] = v;
+            }
+            spec.power(x.data(), p.data());
+            for (std::size_t k = 0; k < p.size(); ++k) acc[k] += p[k] / 16.0;
+        }
+        std::vector<double> f;
+        std::vector<float> db;
+        for (std::size_t k = 1; k < acc.size(); ++k) {
+            f.push_back(static_cast<double>(k) * kFs / static_cast<double>(n));
+            db.push_back(static_cast<float>(dsp::meanSquareToDbfs(acc[k] * spec.sineCorrection())));
+        }
+        return std::pair{f, db};
+    };
+    const auto [f, db] = spectrumDb(true);
+    const auto peaks = dsp::findRingingPeaks(f, db, 10.0);
+    REQUIRE(peaks.size() == 3);
+    for (std::size_t k = 0; k < 3; ++k) {
+        INFO("tone " << tones[k]);
+        CHECK(peaks[k].frequencyHz == Approx(tones[k]).margin(0.3 * kFs / static_cast<double>(n)));  // strongest first
+        CHECK(peaks[k].prominenceDb > 10.0);
+    }
+    CHECK(peaks[1].note == dsp::noteName(1250.7));
+    const auto [fn, dbn] = spectrumDb(false);
+    CHECK(dsp::findRingingPeaks(fn, dbn, 10.0).empty());  // averaged noise alone raises no alarm
+}
+
+TEST_CASE("R3-F2 EQ suggestion recovers known filters and leaves cancellations alone", "[audit][dsp]") {
+    // deviation (measured - target): +6 dB @ 250 Hz Q 2, +4 dB @ 2.5 kHz Q 4, a broad -3 dB dip @ 8 kHz Q 0.7 and a
+    // narrow -15 dB notch @ 1 kHz Q 12 (a reflection cancelling the direct sound).
+    std::vector<double> f, dev;
+    for (double x = 20.0; x <= 20000.0; x *= std::pow(2.0, 1.0 / 48.0)) {
+        f.push_back(x);
+        dev.push_back(dsp::peakingResponseDb(x, 250.0, 6.0, 2.0) + dsp::peakingResponseDb(x, 2500.0, 4.0, 4.0) +
+                      dsp::peakingResponseDb(x, 8000.0, -3.0, 0.7) + dsp::peakingResponseDb(x, 1000.0, -15.0, 12.0));
+    }
+    CHECK(dsp::peakingResponseDb(250.0, 250.0, 6.0, 2.0) == Approx(6.0).margin(1e-9));
+    const auto s = dsp::suggestEq(f, dev);
+    std::string list;
+    for (const auto& b : s.bands) list += std::format("{:.0f} Hz {:+.1f} dB Q {:.2f}; ", b.frequencyHz, b.gainDb, b.q);
+    for (double d : s.skippedDipsHz) list += std::format("skipped dip {:.0f} Hz; ", d);
+    INFO("bands: " << list);
+    auto bandNear = [&](double hz) -> const dsp::EqBand* {
+        for (const auto& b : s.bands)
+            if (b.frequencyHz > hz / std::pow(2.0, 1.0 / 6.0) && b.frequencyHz < hz * std::pow(2.0, 1.0 / 6.0)) return &b;
+        return nullptr;
+    };
+    const auto* b250 = bandNear(250.0);
+    const auto* b2k5 = bandNear(2500.0);
+    const auto* b8k = bandNear(8000.0);
+    REQUIRE(b250);
+    REQUIRE(b2k5);
+    REQUIRE(b8k);
+    CHECK(b250->gainDb == Approx(-6.0).margin(0.6));
+    CHECK(b250->q == Approx(2.0).epsilon(0.3));
+    CHECK(b2k5->gainDb == Approx(-4.0).margin(0.6));
+    CHECK(b2k5->q == Approx(4.0).epsilon(0.3));
+    CHECK(b8k->gainDb > 0.0);
+    CHECK(b8k->gainDb <= 3.0);                      // boosts are capped
+    for (const auto& b : s.bands)
+        if (b.frequencyHz > 800.0 && b.frequencyHz < 1250.0) CHECK(b.gainDb <= 0.0);  // never fill the cancellation
+    REQUIRE_FALSE(s.skippedDipsHz.empty());
+    CHECK(s.skippedDipsHz.front() == Approx(1000.0).epsilon(0.05));
+    CHECK(s.skippedDipsHz.size() == 1);  // the notch once, not its shoulders again
+    // Where EQ can work (outside the cancellation), what is left is small.
+    double sq = 0.0, worst = 0.0;
+    int count = 0;
+    for (std::size_t i = 0; i < f.size(); ++i) {
+        if (f[i] < 60.0 || f[i] > 16000.0 || (f[i] > 800.0 && f[i] < 1250.0)) continue;
+        const double res = dev[i] + s.correctionDb[i];
+        sq += res * res;
+        worst = std::max(worst, std::abs(res));
+        ++count;
+    }
+    INFO("residual outside the notch: rms " << std::sqrt(sq / count) << " dB, worst " << worst << " dB; " << s.bands.size() << " bands");
+    CHECK(std::sqrt(sq / count) < 0.5);
+    CHECK(worst < 1.5);
+    CHECK(s.rmsAfterDb < s.rmsBeforeDb);
+    CHECK(s.bands.size() <= 5);
+}
+
 TEST_CASE("R2-D1 trace alignment offsets survive a save", "[audit][data]") {
     data::Trace t;
     t.id = "x";
@@ -539,6 +640,98 @@ TEST_CASE("AUD-25 the RTA updates at least 20 times a second at any FFT size", "
         CHECK(r->levelZ == Approx(-20.0).margin(1.0));  // pink noise at -20 dBFS: levels unchanged
         rig.eng->removeEngine(rta->id());
     }
+}
+
+namespace {
+// 4-channel virtual device whose outputs come straight back on its inputs, generator routed to all four.
+struct FourChannelRig {
+    std::unique_ptr<engine::AudioEngine> eng;
+    std::array<engine::ChannelId, 4> in{};
+    int generator = 0;
+    FourChannelRig() {
+        auto fb = std::make_unique<audio::FileBackend>();
+        fb->createLoopback("four", 4, kFs, [](float*, std::size_t, int) {});
+        auto sys = std::make_unique<audio::AudioSystem>();
+        sys->addBackend(std::move(fb));
+        eng = std::make_unique<engine::AudioEngine>(std::move(sys));
+        audio::StreamConfig c;
+        c.deviceId = "loopback:four";
+        c.sampleRate = kFs;
+        c.bufferFrames = 256;
+        std::string err;
+        REQUIRE(eng->openOutput(c, &err));
+        REQUIRE(eng->openInput(c, &err));
+        for (int k = 0; k < 4; ++k) in[static_cast<std::size_t>(k)] = *eng->findChannel("loopback:four#" + std::to_string(k));
+        engine::GeneratorSettings gs;
+        gs.outputDeviceId = "loopback:four";
+        gs.routes = {{0, 0.0, true}, {1, 0.0, true}, {2, -3.0, true}, {3, 0.0, true}};
+        gs.signal.type = dsp::SignalType::PinkNoise;
+        gs.signal.levelDbfs = -30.0;
+        gs.fadeInMs = 20.0;
+        generator = eng->addGenerator(gs);
+    }
+    // RMS of the last 0.2 s on each input
+    std::array<double, 4> levels() const {
+        std::array<double, 4> out{};
+        for (std::size_t k = 0; k < 4; ++k) {
+            std::vector<float> x;
+            if (!eng->recentSamples(in[k], 9600, x)) continue;
+            double ms = 0.0;
+            for (float v : x) ms += static_cast<double>(v) * v;
+            out[k] = dsp::meanSquareToDbfs(ms / static_cast<double>(x.size()) + 1e-30);
+        }
+        return out;
+    }
+};
+}  // namespace
+
+TEST_CASE("R3-F3 line check plays each output on its own, then restores the routing", "[engine][audit]") {
+    FourChannelRig rig;
+    engine::LineCheck lc(*rig.eng);
+    std::string err;
+    REQUIRE(lc.start(rig.generator, {0, 1, 2, 3}, 0.8, &err));
+    for (int step = 0; step < 4; ++step) {
+        // middle of the step: only this channel carries the noise
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(550);
+        while (std::chrono::steady_clock::now() < until) {
+            lc.tick();
+            waitSeconds(0.02);
+        }
+        const auto st = lc.state();
+        INFO("step " << step);
+        REQUIRE(st.running);
+        CHECK(st.channel == step);
+        const auto lv = rig.levels();
+        for (int k = 0; k < 4; ++k) {
+            INFO("input " << k << ": " << lv[static_cast<std::size_t>(k)] << " dBFS");
+            if (k == step) CHECK(lv[static_cast<std::size_t>(k)] > (k == 2 ? -38.0 : -35.0));  // its own trim is kept
+            else CHECK(lv[static_cast<std::size_t>(k)] < -90.0);
+        }
+        const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+        while (std::chrono::steady_clock::now() < next) {
+            lc.tick();
+            waitSeconds(0.02);
+        }
+    }
+    for (int i = 0; i < 20 && lc.state().running; ++i) {
+        lc.tick();
+        waitSeconds(0.05);
+    }
+    const auto end = lc.state();
+    CHECK_FALSE(end.running);
+    CHECK(end.message.rfind("done", 0) == 0);
+    CHECK_FALSE(rig.eng->generatorStatus(rig.generator).enabled);     // ends with the generator off
+    CHECK(rig.eng->generatorSettings(rig.generator)->routes.size() == 4);  // original routing back
+
+    // An emergency stop aborts the check and nothing restarts.
+    REQUIRE(lc.start(rig.generator, {0, 1}, 5.0, &err));
+    waitSeconds(0.3);
+    rig.eng->emergencyStop();
+    lc.tick();
+    CHECK_FALSE(lc.state().running);
+    CHECK(lc.state().message == "aborted: emergency stop");
+    waitSeconds(0.3);
+    for (double l : rig.levels()) CHECK(l < -90.0);
 }
 
 TEST_CASE("AUD-04/05 input loss: stale readings and an explicit gap in the SPL log", "[engine][audit]") {

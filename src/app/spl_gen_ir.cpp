@@ -580,6 +580,8 @@ QString SplController::exportLog(qint64 id, const QString& format, const QUrl& f
 GeneratorController::GeneratorController(AppController* app) : QObject(app), app_(app), presets_(data::defaultGeneratorPresets()) {}
 
 void GeneratorController::reset() {
+    stopLineCheck();
+    lineCheck_.reset();
     if (id_) app_->engine().removeGenerator(id_);
     id_ = 0;
     ensureGenerator();
@@ -773,6 +775,27 @@ void GeneratorController::tick() {
     if (m != status_) {
         status_ = m;
         emit statusChanged();
+    }
+    // Line check: advance, and publish its state (the outcome is also logged once).
+    if (lineCheck_) {
+        const bool wasRunning = lineCheck_->running();
+        lineCheck_->tick();
+        const auto ls = lineCheck_->state();
+        QVariantMap l;
+        l["running"] = ls.running;
+        l["step"] = ls.step + 1;
+        l["steps"] = ls.steps;
+        l["channel"] = ls.channel;
+        l["remaining"] = std::ceil(ls.remainingSeconds);
+        l["message"] = q(ls.message);
+        if (wasRunning && !ls.running) {
+            app_->logEvent("Line check", q(ls.message));
+            emit settingsChanged();  // routing restored
+        }
+        if (l != lineCheckState_) {
+            lineCheckState_ = l;
+            emit lineCheckChanged();
+        }
     }
 }
 
@@ -1120,6 +1143,36 @@ QString ImpulseController::exportTable(const QUrl& file) {
         o << std::format("STI,{:.3f}\nSTIPA,{:.3f}\nCIS,{:.3f}\nALcons_pct,{:.2f}\n", analysis_.sti.sti, analysis_.sti.stipa, analysis_.sti.cis,
                          analysis_.sti.alconsPercent);
     return {};
+}
+
+}  // namespace aether::app
+
+namespace aether::app {
+
+QString GeneratorController::startLineCheck(const QVariantList& channels, double secondsPerChannel) {
+    ensureGenerator();
+    std::vector<int> ch;
+    for (const auto& v : channels) ch.push_back(v.toInt());
+    if (!lineCheck_) lineCheck_ = std::make_unique<engine::LineCheck>(app_->engine());
+    std::string err;
+    if (!lineCheck_->start(id_, ch, secondsPerChannel, &err)) return q(err);
+    app_->logEvent("Line check", QString("started: %1 output(s), %2 s each, at the generator level").arg(ch.size()).arg(secondsPerChannel, 0, 'f', 1));
+    tick();
+    return {};
+}
+
+void GeneratorController::stopLineCheck() {
+    if (lineCheck_ && lineCheck_->running()) {
+        lineCheck_->stop("stopped by the user");
+        app_->logEvent("Line check", "stopped by the user; routing restored, generator off");
+        emit settingsChanged();
+        tick();
+    }
+}
+
+std::optional<engine::GeneratorSettings> GeneratorController::settingsForSession() const {
+    if (lineCheck_ && lineCheck_->running()) return lineCheck_->original();
+    return app_->engine().generatorSettings(id_);
 }
 
 }  // namespace aether::app

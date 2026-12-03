@@ -84,6 +84,42 @@ Item {
             }
 
             Panel {
+                id: lineCheckPanel
+                title: "Line check"
+                Layout.fillWidth: true
+                readonly property var lc: page.gen.lineCheck
+                readonly property bool running: lc.running === true
+                Text {
+                    text: "Plays the generator on one output at a time, at its current level, so every loudspeaker line can be heard on its own. Ends with the generator off and the routing restored."
+                    color: Theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true
+                }
+                RowLayout {
+                    Text { text: "Seconds per output"; color: Theme.muted }
+                    SpinBox { id: lcSeconds; from: 1; to: 60; value: 3; editable: true; implicitWidth: 86; enabled: !lineCheckPanel.running }
+                }
+                RowLayout {
+                    Button {
+                        text: "Check routed outputs"; enabled: !lineCheckPanel.running && (page.s.routes || []).length > 0
+                        onClicked: win.notify(page.gen.startLineCheck((page.s.routes || []).map(r => r.channel).sort((a, b) => a - b), lcSeconds.value))
+                    }
+                    Button {
+                        text: "All outputs"; enabled: !lineCheckPanel.running && page.deviceChannels() > 0
+                        onClicked: { var a = []; for (var i = 0; i < page.deviceChannels(); ++i) a.push(i); win.notify(page.gen.startLineCheck(a, lcSeconds.value)) }
+                    }
+                    Button { text: "Stop"; visible: lineCheckPanel.running; onClicked: page.gen.stopLineCheck() }
+                }
+                Text {
+                    visible: lineCheckPanel.running
+                    text: "NOW: Out " + (lineCheckPanel.lc.channel + 1) + "   ·   " + lineCheckPanel.lc.step + " of " + lineCheckPanel.lc.steps + "   ·   next in " + lineCheckPanel.lc.remaining + " s"
+                    color: Theme.warn; font.pixelSize: 16; font.bold: true
+                }
+                Text {
+                    visible: !lineCheckPanel.running && (lineCheckPanel.lc.message || "") !== ""
+                    text: "Last check: " + lineCheckPanel.lc.message; color: Theme.muted; font.pixelSize: 11
+                }
+            }
+
+            Panel {
                 title: "Signal"
                 Layout.fillWidth: true
                 GridLayout {

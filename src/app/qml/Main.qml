@@ -13,7 +13,7 @@ ApplicationWindow {
     height: 980
     minimumWidth: 1100
     minimumHeight: 700
-    visible: !shotMode
+    visible: false  // shown by main.cpp once fitted to the screen (never in screenshot mode)
     color: Theme.bg
     title: "AETHER — " + App.sessionName
 
@@ -76,6 +76,10 @@ ApplicationWindow {
             ToolButton { text: "Open…"; onClicked: openDialog.open() }
             ToolButton { text: "Save"; onClicked: App.sessionPath === "" ? saveAsDialog.open() : win.notify(App.saveSession()) }
             ToolButton { text: "Save As…"; onClicked: saveAsDialog.open() }
+            ToolButton {
+                text: "Guide"; onClicked: win.notify(App.openGuide())
+                ToolTip.text: "User guide and tutorials, English and Indonesian (opens in your browser)"; ToolTip.visible: hovered
+            }
             Item { Layout.fillWidth: true }
             Repeater {
                 model: [
@@ -238,7 +242,7 @@ ApplicationWindow {
                     ["Alt+1 … Alt+0", "RTA, Spectrograph, Transfer function, Impulse response, SPL, Generator, Devices, Calibration, Data, Settings"],
                     ["Ctrl+S", "Save the session"],
                     ["Ctrl+Shift+M, Pause, F12", "EMERGENCY STOP: mute every output"],
-                    ["F1", "This list"]
+                    ["F1", "This list (the full guide: button below, or Guide in the toolbar)"]
                 ]
                 delegate: Item {
                     required property var modelData
@@ -250,6 +254,11 @@ ApplicationWindow {
                         Text { text: modelData[1]; color: Theme.text; font.pixelSize: 14 }
                     }
                 }
+            }
+            Button {
+                Layout.columnSpan: 2; Layout.topMargin: 8
+                text: "Open the guide and tutorials (English / Indonesia)"
+                onClicked: { keysPopup.close(); win.notify(App.openGuide()) }
             }
         }
     }

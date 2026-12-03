@@ -12,6 +12,7 @@ Item {
     property var selected: ({})
     property string current: ""
     property string currentTarget: ""
+    property string eqText: ""
     property var library: App.librarySearch("", "")
     function selectedIds() { var r = []; for (var k in selected) if (selected[k]) r.push(k); return r }
 
@@ -120,6 +121,27 @@ Item {
                 RowLayout {
                     Button { text: "Align to trace"; enabled: page.current !== "" && page.currentTarget !== ""; onClicked: page.tr.fitTarget(page.currentTarget, page.current) }
                     Button { text: "Check tolerance"; enabled: page.current !== "" && page.currentTarget !== ""; onClicked: win.notify(page.tr.compliance(page.currentTarget, page.current)) }
+                }
+                RowLayout {
+                    Button {
+                        text: "Suggest EQ"; enabled: page.current !== "" && page.currentTarget !== ""
+                        onClicked: page.eqText = page.tr.suggestEq(page.current, page.currentTarget, eqBands.value, eqBoost.value / 10).text
+                        ToolTip.text: "Parametric bands that bring the selected TF trace towards the selected target. Cuts first; boosts only\nbroad dips, small. Narrow dips are left alone: they are cancellations that EQ cannot fill."
+                        ToolTip.visible: hovered
+                    }
+                    Text { text: "bands"; color: Theme.muted }
+                    SpinBox { id: eqBands; from: 1; to: 16; value: 6; editable: true; implicitWidth: 86 }
+                    Text { text: "max boost"; color: Theme.muted }
+                    SpinBox {
+                        id: eqBoost; from: 0; to: 60; value: 30; editable: true; implicitWidth: 96
+                        textFromValue: v => (v / 10).toFixed(1); valueFromText: t => Math.round(parseFloat(t) * 10)
+                    }
+                    Text { text: "dB"; color: Theme.muted }
+                }
+                TextEdit {
+                    visible: page.eqText !== ""
+                    text: page.eqText; readOnly: true; selectByMouse: true
+                    color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; wrapMode: TextEdit.Wrap; Layout.fillWidth: true
                 }
             }
             Panel {

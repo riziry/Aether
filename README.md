@@ -19,8 +19,15 @@ noise monitoring.
 hardware. It has not yet been validated against a calibrated measurement chain or a real PA system. What works,
 how it was verified, and what is missing: [docs/STATUS.md](docs/STATUS.md).
 
+![AETHER transfer function page: a subwoofer aligned to a main, with the predicted sum](docs/images/align.jpg)
+
+**New to measurement?** Start with the [user guide and tutorials](docs/guide/index.html), in English and Indonesian.
+It also opens from the app (*Guide* in the toolbar, or `F1`). On GitHub the link shows the page's source: open the
+file from a local copy, or use the app.
+
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Building](#building)
 - [Getting started](#getting-started)
@@ -30,18 +37,30 @@ how it was verified, and what is missing: [docs/STATUS.md](docs/STATUS.md).
 - [Documentation](#documentation)
 - [Licence](#licence)
 
+## Screenshots
+
+Made with the built-in virtual test cable and synthetic demo data (`--test-cable`, `--demo-*`, `--shot`), not with
+real loudspeakers.
+
+| | |
+|---|---|
+| ![RTA](docs/images/rta.jpg) **RTA:** narrowband or banded spectrum, calibrated levels | ![Spectrograph](docs/images/spectrograph.jpg) **Spectrograph:** the spectrum over time |
+| ![Transfer function](docs/images/tf.jpg) **Transfer function:** magnitude, phase, coherence, live IR | ![EQ suggestion](docs/images/eq.jpg) **EQ suggestion:** measured, target and predicted result |
+| ![Ring-out](docs/images/ringout.jpg) **Ring-out:** feedback candidates with note and persistence | ![Line check](docs/images/generator.jpg) **Line check:** each output in turn |
+| ![SPL](docs/images/spl.jpg) **SPL meters:** calibration status, alarms, logging | ![Impulse response](docs/images/ir.jpg) **Impulse response:** reflections, decay, STI |
+
 ## Features
 
 | Area | Highlights |
 |---|---|
-| **Spectrum (RTA)** | FFT 128–131072 points, 10 windows, narrowband or 1/1–1/48-octave bands, Z/A/C weighting. Peak hold, THD/THD+N and tone level. 25 updates/s at any FFT size |
+| **Spectrum (RTA)** | FFT 128–131072 points, 10 windows, narrowband or 1/1–1/48-octave bands, Z/A/C weighting. Peak hold, THD/THD+N and tone level. 25 updates/s at any FFT size. **Ring-out finder** for feedback frequencies, with note names and persistence |
 | **Spectrograph** | Live scrolling, 4 palettes, adjustable range and history |
 | **Transfer function** | H1 with coherence; multi-time-window or fixed FFT; delay finder with tracking; smoothing. Job presets (mains, subwoofer, fill, delay tower, room LF). Low-coherence warnings. Clock-drift compensation across two devices |
 | **Alignment** | Delay, gain and polarity offsets on captured traces. A common time base for traces captured with different delays. *Find alignment* for sub/main, fill/main and delay/main. Predicted sum and A/B difference. Unwrapped phase |
 | **Impulse response** | Dual-channel, log sweep or periodic pseudo-random noise. ETC with reflections, Schroeder curves, EDT/T20/T30/RT60 with ISO 3382 range checks, clarity, D50, STI/STIPA |
 | **SPL** | LAF/LAS/LCF/LZF and others, true peak, Leq up to 24 h, L10/L50/L90, OSHA/NIOSH dose. Logs with a SHA-256 hash chain, an in-app log viewer, and CSV/JSON/PDF reports |
-| **Generator** | Sine, noise (white, pink and others), sweeps, file playback. Routing and trims. Fade-in, a safety level limit, and an emergency stop |
-| **Data** | Sessions, a trace and target library (SQLite), averaging, CSV import/export, PNG export of every plot |
+| **Generator** | Sine, noise (white, pink and others), sweeps, file playback. Routing and trims. Fade-in, a safety level limit, and an emergency stop. **Line check**: plays each output in turn |
+| **Data** | Sessions, a trace and target library (SQLite), target curves with tolerance, **EQ suggestion** against a target, averaging, CSV import/export, PNG export of every plot |
 | **Remote** | LAN web viewer over WebSocket; read-only REST API |
 
 ## Building
@@ -148,6 +167,36 @@ Use this for sub to main, fill to main, or delay to main, on the Transfer Functi
 4. Enter the delay and polarity in the processor, then measure both sources together. The prediction is not a
    measurement.
 
+### Line check before the show
+
+On the Signal Generator page, set a safe level, then press *Check routed outputs* or *All outputs* under *Line check*:
+- the generator plays on one output at a time, for the chosen number of seconds per output;
+- *NOW: Out N* shows which line should be sounding, so you can walk the system and listen;
+- *Stop*, the emergency stop, or a lost device ends the check at once;
+- it always ends with the generator off and your routing restored.
+
+### Ringing out monitors
+
+Turn on *find feedback peaks* in the RTA's *Ring-out* panel and raise the gain slowly. The list shows narrow peaks
+that stand above their ±1/3-octave surroundings, with:
+- the frequency and the nearest note, which helps when the ring is heard before it is seen;
+- how far the peak stands out;
+- how long it has been there. A peak in **red** has stayed for 2 s or more: a likely feedback frequency to notch.
+
+Use narrowband with a 16K or larger FFT for exact frequencies.
+
+### EQ suggestion
+
+Capture the system response, then on the *Traces, Targets & Library* page select the trace and a target curve and
+press *Suggest EQ*. AETHER first aligns the target to the trace's level, then proposes parametric bands (frequency,
+gain, Q) from the 1/6-octave-smoothed deviation:
+- **Cuts first.** Boosts are small (3 dB by default) and only for broad dips.
+- **Cancellations are left alone.** Narrow dips are listed separately, because EQ cannot fill them: move the
+  microphone, or fix the reflection or the alignment.
+- **Prediction.** A *+ suggested EQ* trace shows the predicted result.
+
+The bands can be selected and copied into the processor. Then measure again: the prediction is not a measurement.
+
 ### Tone checks
 
 Turn on *harmonic analysis* in the RTA. The readout then shows:
@@ -216,12 +265,17 @@ reflection at +5 ms. In these modes:
 | `--demo-align` | Load a synthetic main and sub capture, with a realistic noise floor, and align them |
 | `--demo-diff` | With `--demo-align`: add the A/B difference instead of the predicted sum |
 | `--demo-unwrap` | Show the TF phase unwrapped |
+| `--demo-ring` | Turn on the RTA ring-out finder (for example with `--demo-tone`) |
+| `--demo-eq` | Load a synthetic system response with known problems and run *Suggest EQ* against the −1 dB/octave target |
+| `--demo-linecheck` | With `--demo-script`: run a line check over the cable's outputs |
 | `--shot page:file.png[,...]` | Render pages offscreen to PNG files and exit |
+| `--extract-guide` | Write the built-in guide to the data folder, print its path and exit |
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [docs/guide/index.html](docs/guide/index.html) | User guide and tutorials, English and Indonesian (also built into the app) |
 | [docs/STATUS.md](docs/STATUS.md) | Feature matrix: what is implemented, how it was verified, known limits |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, threads, data flow |
 | [docs/DSP.md](docs/DSP.md) | Signal-processing methods and their verification |

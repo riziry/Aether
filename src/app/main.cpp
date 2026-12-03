@@ -2,6 +2,7 @@
 #include "controllers.hpp"
 
 #include "aether/audio/file_backend.hpp"
+#include "aether/dsp/assist.hpp"
 #include "aether/dsp/biquad.hpp"
 #include "aether/dsp/random.hpp"
 
@@ -12,10 +13,13 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSurfaceFormat>
 #include <QTimer>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
 
 using namespace aether;
 
@@ -126,6 +130,42 @@ void demoAlignment(app::AppController& c, bool difference) {
     c.tracesController()->combine(main, sub, difference);
 }
 
+// Testing aid (--demo-eq): a system measured against a -1 dB/octave house curve, with a room mode (+6 dB at 160 Hz),
+// a harsh horn region (+4 dB at 2.8 kHz), a floor-bounce cancellation (-14 dB at 450 Hz, narrow) and an HF
+// roll-off (-4 dB at 12 kHz, broad). Then the EQ suggestion runs on it, as its button does.
+void demoEq(app::AppController& c) {
+    data::Trace t;
+    t.id = data::newId();
+    t.name = "Main L at FOH (demo)";
+    t.kind = data::TraceKind::Transfer;
+    t.color = "#4FC3F7";
+    t.createdUtc = data::nowUtc();
+    t.sampleRate = 48000.0;
+    t.source = "demo (synthetic)";
+    const auto targets = data::builtinTargets();
+    const auto& tilt = *std::find_if(targets.begin(), targets.end(), [](const auto& x) { return x.id == "tilt1"; });
+    for (double f = 20.0; f <= 20000.0; f *= std::pow(2.0, 1.0 / 48.0)) {
+        const double db = tilt.at(f) + dsp::peakingResponseDb(f, 160.0, 6.0, 2.5) + dsp::peakingResponseDb(f, 2800.0, 4.0, 3.0) +
+                          dsp::peakingResponseDb(f, 450.0, -14.0, 10.0) + dsp::peakingResponseDb(f, 12000.0, -4.0, 0.8);
+        t.freq.push_back(f);
+        t.magnitudeDb.push_back(static_cast<float>(db));
+        t.phaseDeg.push_back(0.0f);
+        t.coherence.push_back(0.98f);
+        t.groupDelayMs.push_back(0.0f);
+    }
+    const auto id = QString::fromStdString(t.id);
+    c.tracesController()->add(std::move(t));
+    c.tracesController()->setTargetVisible("tilt1", true);
+    const auto r = c.tracesController()->suggestEq(id, "tilt1", 6, 3.0);
+    c.logEvent("EQ", r.value("text").toString().section('\n', 0, 0));
+    QStringList bands;
+    for (const auto& b : r.value("bands").toList()) {
+        const auto m = b.toMap();
+        bands << QString("%1 Hz %2 dB Q %3").arg(m["frequency"].toDouble(), 0, 'f', 0).arg(m["gain"].toDouble(), 0, 'f', 1).arg(m["q"].toDouble(), 0, 'f', 2);
+    }
+    c.logEvent("EQ", bands.join("; "));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -163,17 +203,27 @@ int main(int argc, char** argv) {
     QCommandLineOption presetOpt("demo-preset", "With --demo-script: apply this TF preset to the demo engine, as its button does (testing aid).", "name");
     QCommandLineOption captureOpt("demo-capture", "With --demo-script: capture the demo TF engine after N seconds, as Space does, and log the result (testing aid).",
                                   "seconds");
+    QCommandLineOption extractGuideOpt("extract-guide", "Write the built-in user guide to the data folder, print its path and exit (testing aid).");
+    QCommandLineOption ringOpt("demo-ring", "Turn on the RTA ring-out finder (testing aid).");
+    QCommandLineOption eqOpt("demo-eq", "Load a synthetic system response with known problems and suggest EQ against the -1 dB/oct target (testing aid).");
+    QCommandLineOption lineCheckOpt("demo-linecheck", "With --demo-script: run a line check over the cable's two outputs, 4 s each, from 3 s (testing aid).");
     QCommandLineOption toneOpt("demo-tone",
                                "With --demo-script: play a sine at this frequency instead of pink noise and analyse the cable's "
                                "input 1 with harmonic analysis (testing aid).",
                                "Hz");
     parser.addOptions({sessionOpt, shotOpt, testCableOpt, scriptOpt, noRestoreOpt, faultOpt, restoreOpt, calOpt, alignOpt, logOpt, unwrapOpt, diffOpt, presetOpt,
-                       captureOpt, toneOpt});
+                       captureOpt, toneOpt, ringOpt, eqOpt, lineCheckOpt, extractGuideOpt});
     parser.process(app);
 
     // Test aids (virtual cable, screenshots) never touch the user's real workspace copy.
-    const bool testMode = parser.isSet(testCableOpt) || parser.isSet(shotOpt) || parser.isSet(alignOpt);
+    const bool testMode = parser.isSet(testCableOpt) || parser.isSet(shotOpt) || parser.isSet(alignOpt) || parser.isSet(eqOpt) || parser.isSet(extractGuideOpt);
     app::AppController controller(nullptr, testMode);
+    if (parser.isSet(extractGuideOpt)) {
+        QString err;
+        const QString path = controller.extractGuide(&err);
+        std::fputs(((path.isEmpty() ? "error: " + err : path) + "\n").toLocal8Bit().constData(), stdout);
+        return path.isEmpty() ? 1 : 0;
+    }
     TestCable cable;
     if (parser.isSet(testCableOpt)) cable = addTestCable(controller);
     if (parser.isSet(faultOpt) && cable.backend) {
@@ -209,6 +259,13 @@ int main(int argc, char** argv) {
         controller.restoreLastWorkspace();  // after a crash the recovery dialog asks instead
 
     if (parser.isSet(alignOpt)) demoAlignment(controller, parser.isSet(diffOpt));
+    if (parser.isSet(eqOpt)) demoEq(controller);
+    if (parser.isSet(ringOpt)) controller.rtaController()->setRingOut(true);
+    if (parser.isSet(lineCheckOpt) && parser.isSet(scriptOpt))
+        QTimer::singleShot(3000, &controller, [&controller] {
+            const QString err = controller.genController()->startLineCheck({0, 1}, 4.0);
+            if (!err.isEmpty()) controller.logEvent("Test", "line check not started: " + err);
+        });
     if (parser.isSet(unwrapOpt)) controller.tfController()->setUnwrapPhase(true);
 
     QQmlApplicationEngine engine;
@@ -218,6 +275,21 @@ int main(int argc, char** argv) {
     engine.loadFromModule("Aether", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (window && !parser.isSet(shotOpt)) {
+        // Fit the window to the screen it opens on (its available area, without the taskbar). At 125-150 % display
+        // scaling a laptop screen is only about 1536 x 816 logical pixels: a fixed 1600 x 980 window with a
+        // 1100 x 700 minimum started taller than the screen and could not be made smaller.
+        if (QScreen* screen = window->screen()) {
+            const QRect a = screen->availableGeometry();
+            const int w = std::min(1600, static_cast<int>(a.width() * 0.92));
+            const int h = std::min(980, static_cast<int>(a.height() * 0.88));
+            window->setMinimumSize(QSize(std::min(window->minimumWidth(), static_cast<int>(a.width() * 0.6)),
+                                         std::min(window->minimumHeight(), static_cast<int>(a.height() * 0.6))));
+            window->resize(w, h);
+            window->setPosition(a.x() + (a.width() - w) / 2, a.y() + std::max(0, (a.height() - h) / 2 - 10));
+        }
+        window->show();
+    }
 
     if (parser.isSet(scriptOpt) && parser.isSet(testCableOpt)) {
         // Testing aid: open the virtual cable, play pink noise into it and run one engine of each kind.

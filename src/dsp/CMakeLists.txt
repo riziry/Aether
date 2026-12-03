@@ -2,6 +2,7 @@
 # aether_dsp: UI-independent, OS-independent signal processing library.
 add_library(aether_dsp STATIC
     src/align.cpp
+    src/assist.cpp
     src/averaging.cpp
     src/biquad.cpp
     src/delay.cpp

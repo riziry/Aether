@@ -37,6 +37,35 @@ Hann (first sidelobe −31 dB, slow decay), a clean tone half a bin off reads ab
 analyses a separately averaged Blackman-Harris spectrum (sidelobes −92 dB) whenever harmonic analysis is on, unless
 the display window is already Blackman-Harris. A clean tone then reads about 0.005 % THD+N (field audit AUD-24).
 
+## Field assistants (`assist.hpp`)
+
+**Ring-out** (`findRingingPeaks`) works on the narrowband line levels:
+- **Candidates:** local maxima within 60 Hz–16 kHz.
+- **Prominence:** level minus the mean level within ±1/3 octave, leaving out ±3 bins around the peak (prefix sums,
+  so the cost is O(1) per peak). A candidate is listed from 10–12 dB of prominence, the user's threshold.
+- **Frequency:** parabolic interpolation on the dB values of the three top bins.
+- **Merging:** peaks closer than 1/12 octave count once, keeping the most prominent.
+- **Persistence:** the app tracks how long a peak has been present (1/24-octave buckets); 2 s or more is flagged.
+- **Verified:** three tones in 16 averaged frames of white noise are found within 0.3 bin. Averaged noise alone
+  raises no peak.
+
+**EQ suggestion** (`suggestEq`) works on the deviation = measured − target, smoothed to 1/6 octave, with the target
+aligned to the trace's level:
+1. **Greedy pick:** take the largest remaining deviation and measure its width at half height.
+   - A dip narrower than ½ octave, or within ½ octave of one already left alone, is a cancellation. It is masked out
+     to where it fades below 1 dB and is reported, not boosted.
+   - Otherwise a bell (analog prototype, the usual parametric form) starts with gain = −deviation (cut ≤ 12 dB,
+     boost ≤ 3 dB) and Q from the width: Q = √(2^BW)/(2^BW − 1).
+2. **Refinement:** centre (1/24-octave steps), Q and gain are refined by a coordinate search. The error is scored
+   over a fixed ±2 octaves around the problem; scoring around the moving centre would let a band drift away from the
+   error it should fix.
+3. **Joint passes:** each band is re-fitted against what the others leave. Same-direction bands closer than 1/6
+   octave are merged, and bands under 0.5 dB dropped.
+4. **Guard:** no boost is ever centred within ½ octave of a cancellation that was left alone.
+
+Verified: +6 dB @ 250 Hz Q 2, +4 dB @ 2.5 kHz Q 4 and −3 dB @ 8 kHz Q 0.7 are recovered as three bands (−6.0,
+about −4, +3.0 capped). A −15 dB Q 12 notch at 1 kHz is left alone. The residual outside the notch is 0.13 dB rms.
+
 ## Fractional-octave bands
 
 IEC 61260-1 base-ten system: `G = 10^(3/10)`; mid-band `1000·G^(x/b)` for odd `b`, `1000·G^((2x+1)/(2b))` for even

@@ -6,6 +6,9 @@
 #include "aether/dsp/spectrum.hpp"
 
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -88,6 +91,7 @@ AppController::~AppController() {
     remote_->stop();
     spl_->stopLogging();
     logger_->flush();
+    gen_->stopLineCheck();  // original routing back before the last workspace copy
     engine_->emergencyStop();
     if (autosaveJob_.valid()) autosaveJob_.wait();  // never two writers on the recovery copy
     std::string err;
@@ -101,6 +105,40 @@ AppController::~AppController() {
 }
 
 QColor AppController::nextColor() { return QColor(kPalette[colorIndex_++ % 12]); }
+
+QString AppController::extractGuide(QString* error) const {
+    // The guide is built into the executable (:/guide/guide/index.html, :/guide/images/*.jpg). Browsers cannot read
+    // Qt resources, so it is copied to the user's data folder, keeping its folder layout (index.html refers to
+    // ../images). Files are rewritten every time, so the guide always matches the running version.
+    const QString root = QString::fromStdString((data::defaultDataDirectory() / "guide").string());
+    QDirIterator it(":/guide", QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString src = it.next();
+        if (QFileInfo(src).isDir()) continue;
+        const QString dst = root + src.mid(QString(":/guide").size());
+        QDir().mkpath(QFileInfo(dst).absolutePath());
+        QFile::remove(dst);
+        if (!QFile::copy(src, dst)) {
+            if (error) *error = "could not write " + dst;
+            return {};
+        }
+        QFile::setPermissions(dst, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
+    }
+    const QString index = root + "/guide/index.html";
+    if (!QFileInfo::exists(index)) {
+        if (error) *error = "the guide is missing from this build";
+        return {};
+    }
+    return index;
+}
+
+QString AppController::openGuide() {
+    QString error;
+    const QString index = extractGuide(&error);
+    if (index.isEmpty()) return "Guide: " + error;
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(index))) return "Could not open a browser for " + index;
+    return {};
+}
 
 QString AppController::fftBackend() const { return q(std::string(dsp::defaultFftBackend().name())); }
 
@@ -605,7 +643,7 @@ data::SessionDocument AppController::collectSession() const {
         s.engines.push_back({engine::EngineKind::Spl, m.engine->name(), m.color.toStdString(), true, m.engine->active(), cfg, {}, {}});
     }
     s.generators.clear();
-    if (auto g = engine_->generatorSettings(gen_->id())) s.generators.push_back(*g);
+    if (auto g = gen_->settingsForSession()) s.generators.push_back(*g);
     s.generatorPresets = gen_->presetList();
     s.traces = traces_->all();
     s.targets = traces_->allTargets();

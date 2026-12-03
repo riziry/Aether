@@ -9,6 +9,7 @@
 #include "aether/dsp/ir.hpp"
 #include "aether/engine/audio_engine.hpp"
 #include "aether/engine/ir_measurement.hpp"
+#include "aether/engine/line_check.hpp"
 
 #include <QObject>
 #include <QTimer>
@@ -97,6 +98,9 @@ public:
     Q_INVOKABLE void setAlignment(const QString& id, double delayMs, double gainDb, bool invert);
     Q_INVOKABLE QVariantMap align(const QString& idA, const QString& idB, double fLo, double fHi, double maxDelayMs, bool allowInvert);
     Q_INVOKABLE QString combine(const QString& idA, const QString& idB, bool difference);
+    // EQ suggestion: parametric bands that bring a TF trace towards a target (aligned by level first). Adds the
+    // predicted result as a trace; returns {ok, text, bands: [{frequency, gain, q}], skipped, rmsBefore, rmsAfter}.
+    Q_INVOKABLE QVariantMap suggestEq(const QString& traceId, const QString& targetId, int maxBands, double maxBoostDb);
     bool unwrapPhase = false;  // set by the TF page (unwrapped phase view)
     // Unwrapped phase of the time-base trace as drawn: the curve other curves are matched to by whole turns in
     // the unwrapped view (empty without a visible TF trace).
@@ -131,8 +135,15 @@ class RtaController : public PlotSource {
     Q_PROPERTY(QVariantMap readout READ readout NOTIFY readoutChanged)
     Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY enginesChanged)
     Q_PROPERTY(QVariantList alerts READ alerts NOTIFY alertsChanged)
+    // Ring-out assistant: narrow peaks of the selected engine that stand out (feedback building up).
+    Q_PROPERTY(bool ringOut READ ringOut WRITE setRingOut NOTIFY readoutChanged)
+    Q_PROPERTY(double ringThresholdDb READ ringThresholdDb WRITE setRingThresholdDb NOTIFY readoutChanged)
 public:
     explicit RtaController(AppController* app);
+    bool ringOut() const { return ringOut_; }
+    void setRingOut(bool on);
+    double ringThresholdDb() const { return ringThresholdDb_; }
+    void setRingThresholdDb(double db);
     QVector<PlotCurve> curves(int kind) const override;
     engine::SpectrographBlock spectrogramRows(quint64 after, int maxRows) const;
     QVariantList engines() const;
@@ -176,6 +187,9 @@ private:
     QVariantMap readout_;
     QVariantList alerts_;
     QStringList engineStates_;  // states last shown in the engine list
+    bool ringOut_ = false;
+    double ringThresholdDb_ = 12.0;
+    std::map<long, std::chrono::steady_clock::time_point> ringSince_;  // 1/12-octave bucket -> first seen
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -327,8 +341,15 @@ class GeneratorController : public QObject {
     Q_PROPERTY(QStringList signalTypes READ signalTypes CONSTANT)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(double safetyLimit READ safetyLimit NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap lineCheck READ lineCheck NOTIFY lineCheckChanged)
 public:
     explicit GeneratorController(AppController* app);
+    // Loudspeaker line check: the generator plays on each listed output channel (0-based) in turn.
+    Q_INVOKABLE QString startLineCheck(const QVariantList& channels, double secondsPerChannel);
+    Q_INVOKABLE void stopLineCheck();
+    QVariantMap lineCheck() const { return lineCheckState_; }
+    // Generator settings to store in a session: the original routing while a line check runs.
+    [[nodiscard]] std::optional<engine::GeneratorSettings> settingsForSession() const;
     QVariantMap settings() const;
     QVariantMap status() const { return status_; }
     QStringList signalTypes() const;
@@ -357,12 +378,15 @@ signals:
     void settingsChanged();
     void statusChanged();
     void presetsChanged();
+    void lineCheckChanged();
 
 private:
     AppController* app_;
     int id_ = 0;
     std::vector<data::GeneratorPreset> presets_;
     QVariantMap status_;
+    std::unique_ptr<engine::LineCheck> lineCheck_;
+    QVariantMap lineCheckState_;
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -504,6 +528,9 @@ public:
     TransferController* tfController() { return tf_.get(); }
     SplController* splController() { return spl_.get(); }
     GeneratorController* genController() { return gen_.get(); }
+    // User guide: extracted from the executable to the data folder; openGuide also opens it in the browser.
+    QString extractGuide(QString* error = nullptr) const;
+    Q_INVOKABLE QString openGuide();
 
     QObject* rta() const { return rta_.get(); }
     QObject* tf() const { return tf_.get(); }

@@ -4,6 +4,7 @@ add_library(aether_engine STATIC
     src/audio_engine.cpp
     src/channels.cpp
     src/ir_measurement.cpp
+    src/line_check.cpp
     src/output_mixer.cpp
     src/spectrum_engine.cpp
     src/spl_engine.cpp

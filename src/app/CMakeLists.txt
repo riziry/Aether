@@ -41,6 +41,14 @@ qt_add_qml_module(aether
         web/index.html
 )
 
+# The user guide (docs/guide) and its screenshots (docs/images) are built into the executable; the app extracts
+# them to the user's data folder and opens them in the browser (AppController::openGuide).
+file(GLOB AETHER_GUIDE_IMAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/images/*.jpg)
+qt_add_resources(aether "aether_guide"
+    PREFIX "/guide"
+    BASE ${CMAKE_SOURCE_DIR}/docs
+    FILES ${CMAKE_SOURCE_DIR}/docs/guide/index.html ${AETHER_GUIDE_IMAGES})
+
 target_link_libraries(aether PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::HttpServer Qt6::WebSockets Qt6::Network
     aether_data aether_engine aether_audio aether_dsp)

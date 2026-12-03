@@ -157,6 +157,42 @@ Item {
             }
 
             Panel {
+                title: "Ring-out"
+                Layout.fillWidth: true
+                RowLayout {
+                    CheckBox { text: "find feedback peaks"; checked: page.rta.ringOut; onToggled: page.rta.ringOut = checked }
+                    Text { text: "above"; color: Theme.muted }
+                    SpinBox {
+                        from: 3; to: 40; value: page.rta.ringThresholdDb; editable: true; implicitWidth: 76
+                        onValueModified: page.rta.ringThresholdDb = value
+                        ToolTip.text: "How far a narrow peak must stand above its ±1/3-octave surroundings"; ToolTip.visible: hovered
+                    }
+                    Text { text: "dB"; color: Theme.muted }
+                }
+                Text {
+                    visible: page.rta.ringOut && (page.rta.readout.ringing || []).length === 0
+                    text: "No narrow peak stands out."; color: Theme.muted; font.pixelSize: 11
+                }
+                Repeater {
+                    model: page.rta.ringOut ? (page.rta.readout.ringing || []) : []
+                    delegate: RowLayout {
+                        required property var modelData
+                        readonly property bool persistent: modelData.seconds >= 2
+                        spacing: 10
+                        Text { text: Theme.hz(modelData.frequency); color: persistent ? Theme.alarm : Theme.text; font.family: Theme.mono; font.bold: persistent; Layout.preferredWidth: 70 }
+                        Text { text: modelData.note; color: Theme.muted; font.family: Theme.mono; Layout.preferredWidth: 80 }
+                        Text { text: "+" + Theme.num(modelData.prominence, 1) + " dB"; color: Theme.text; font.family: Theme.mono; Layout.preferredWidth: 72 }
+                        Text { text: Theme.num(modelData.seconds, 0) + " s"; color: persistent ? Theme.alarm : Theme.muted; font.family: Theme.mono }
+                    }
+                }
+                Text {
+                    visible: page.rta.ringOut
+                    text: "Red: present for 2 s or more, a likely feedback frequency. Narrowband with 16K or more gives exact frequencies; the list works in any banding."
+                    color: Theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true
+                }
+            }
+
+            Panel {
                 title: "Spectrograph"
                 Layout.fillWidth: true
                 visible: page.spectrographMode
