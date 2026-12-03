@@ -1,4 +1,4 @@
-# AETHER
+# <img src="assets/logo/aether-128.png" width="44" align="top" alt=""> AETHER
 
 Open-source acoustic measurement and analysis for Windows, for live-sound system tuning, room acoustics and
 noise monitoring.

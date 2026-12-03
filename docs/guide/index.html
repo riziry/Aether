@@ -4,84 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AETHER Guide · Panduan AETHER</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20width%3D%22256%22%20height%3D%22256%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22tile%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%231a222b%22%2F%3E%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230c0f13%22%2F%3E%20%3C%2FlinearGradient%3E%20%3ClinearGradient%20id%3D%22trace%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%220%22%3E%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2329b6f6%22%2F%3E%20%3Cstop%20offset%3D%220.5%22%20stop-color%3D%22%234fc3f7%22%2F%3E%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2380deea%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20x%3D%228%22%20y%3D%228%22%20width%3D%22240%22%20height%3D%22240%22%20rx%3D%2256%22%20fill%3D%22url%28%23tile%29%22%20stroke%3D%22%232b3743%22%20stroke-width%3D%224%22%2F%3E%20%3Cpath%20d%3D%22M34%20180%20H78%20L128%2050%20L178%20180%20H222%22%20fill%3D%22none%22%20stroke%3D%22url%28%23trace%29%22%20stroke-width%3D%2224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M104%20142%20H152%22%20fill%3D%22none%22%20stroke%3D%22%23e3e8ee%22%20stroke-width%3D%2216%22%20stroke-linecap%3D%22round%22%2F%3E%20%3C%2Fsvg%3E">
 <style>
   :root {
     --bg: #0f1216; --panel: #161b21; --panel2: #1c232b; --text: #e3e8ee; --muted: #93a1b0;
     --accent: #4fc3f7; --warn: #ffb74d; --alarm: #ef5350; --ok: #81c784; --border: #29323c;
-    --code: #0b0e12; --maxw: 860px;
+    --code: #0b0e12; --mark: #ffd54f; --maxw: 880px;
   }
   @media (prefers-color-scheme: light) {
     :root { --bg: #f6f7f9; --panel: #ffffff; --panel2: #eef1f4; --text: #1b2128; --muted: #5b6875;
-            --accent: #0277bd; --warn: #b26a00; --alarm: #c62828; --ok: #2e7d32; --border: #d6dce2; --code: #eef1f4; }
+            --accent: #0277bd; --warn: #b26a00; --alarm: #c62828; --ok: #2e7d32; --border: #d6dce2; --code: #eef1f4; --mark: #ffe082; }
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scroll-padding-top: 16px; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
   body[data-lang="en"] [lang="id"], body[data-lang="id"] [lang="en"] { display: none !important; }
   a { color: var(--accent); }
-  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
-  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--border); padding: 20px 16px; }
-  nav .brand { font-weight: 700; letter-spacing: .18em; color: var(--accent); font-size: 20px; }
-  nav .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .layout { display: grid; grid-template-columns: 290px 1fr; min-height: 100vh; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--border); padding: 18px 14px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .18em; color: var(--accent); font-size: 20px; }
+  nav .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
   nav ol { list-style: none; padding: 0; margin: 0; }
-  nav li { margin: 2px 0; }
-  nav li.group { margin-top: 14px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  nav li { margin: 1px 0; }
+  nav li.group { margin-top: 14px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; padding-left: 8px; }
   nav a { color: var(--text); text-decoration: none; font-size: 14px; display: block; padding: 3px 8px; border-radius: 4px; }
   nav a:hover { background: var(--panel2); color: var(--accent); }
-  .langs { display: flex; gap: 6px; margin-bottom: 18px; }
+  .langs { display: flex; gap: 6px; margin-bottom: 12px; }
   .langs button { flex: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; cursor: pointer; font: inherit; font-size: 14px; }
   .langs button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  main { padding: 32px 40px 80px; }
+  .search { position: relative; margin-bottom: 10px; }
+  .search input { width: 100%; padding: 8px 10px 8px 32px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
+  .search input:focus { outline: none; border-color: var(--accent); }
+  .search::before { content: "⌕"; position: absolute; left: 10px; top: 6px; color: var(--muted); font-size: 17px; }
+  #results { margin: 0 0 12px; }
+  #results a { padding: 6px 8px; border: 1px solid var(--border); margin-bottom: 4px; border-radius: 6px; }
+  #results a b { display: block; font-size: 13px; color: var(--accent); }
+  #results a span { font-size: 12px; color: var(--muted); display: block; }
+  #results .none { color: var(--muted); font-size: 13px; padding: 4px 8px; }
+  mark { background: var(--mark); color: #111; border-radius: 2px; padding: 0 1px; }
+  main { padding: 32px 44px 100px; }
   main > section { max-width: var(--maxw); }
   h1 { font-size: 34px; margin: 0 0 6px; }
-  h2 { font-size: 25px; margin: 56px 0 10px; padding-top: 8px; border-top: 1px solid var(--border); }
-  h3 { font-size: 19px; margin: 28px 0 6px; }
-  p, li { max-width: 75ch; }
+  h2 { font-size: 25px; margin: 56px 0 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  h3 { font-size: 19px; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
   .lead { font-size: 18px; color: var(--muted); }
   figure { margin: 18px 0 24px; max-width: 1100px; }
   figure img { width: 100%; border: 1px solid var(--border); border-radius: 6px; display: block; }
   figcaption { color: var(--muted); font-size: 14px; margin-top: 6px; }
-  .note, .warn, .tip { border-left: 4px solid var(--accent); background: var(--panel); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 16px 0; max-width: 75ch; }
-  .warn { border-color: var(--warn); }
-  .tip { border-color: var(--ok); }
-  .note strong:first-child, .warn strong:first-child, .tip strong:first-child { display: block; margin-bottom: 2px; }
-  table { border-collapse: collapse; margin: 14px 0 20px; font-size: 15px; max-width: var(--maxw); width: 100%; }
+  .box { border-left: 4px solid var(--accent); background: var(--panel); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 16px 0; max-width: 76ch; }
+  .box.warn { border-color: var(--warn); }
+  .box.tip { border-color: var(--ok); }
+  .box.short { border-color: var(--muted); }
+  .box > b:first-child { display: block; margin-bottom: 2px; }
+  table { border-collapse: collapse; margin: 12px 0 20px; font-size: 15px; max-width: var(--maxw); width: 100%; }
   th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
   th { background: var(--panel2); }
+  td:first-child { white-space: nowrap; }
+  td.wrap { white-space: normal; }
   kbd { background: var(--panel2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: 13px Consolas, monospace; }
   code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 14px Consolas, monospace; }
   .ui { font-weight: 600; color: var(--accent); }
+  .term { font-weight: 600; }
   ol.steps { counter-reset: s; list-style: none; padding-left: 0; }
-  ol.steps > li { counter-increment: s; position: relative; padding-left: 40px; margin: 10px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding-left: 40px; margin: 12px 0; }
   ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; max-width: var(--maxw); margin: 16px 0; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; text-decoration: none; color: var(--text); }
   .card:hover { border-color: var(--accent); }
   .card b { display: block; color: var(--accent); }
   .card span { color: var(--muted); font-size: 14px; }
-  .goal { color: var(--muted); font-style: italic; }
+  .meta { color: var(--muted); }
+  .diagram { font: 14px/1.5 Consolas, monospace; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; white-space: pre; overflow-x: auto; max-width: var(--maxw); }
   @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; } main { padding: 20px; } }
 </style>
 </head>
 <body data-lang="en">
 <div class="layout">
 <nav>
-  <div class="brand">AETHER</div>
+  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="30" height="30" aria-hidden="true"> <defs> <linearGradient id="gtile" x1="0" y1="0" x2="0" y2="1"> <stop offset="0" stop-color="#1a222b"/> <stop offset="1" stop-color="#0c0f13"/> </linearGradient> <linearGradient id="gtrace" x1="0" y1="0" x2="1" y2="0"> <stop offset="0" stop-color="#29b6f6"/> <stop offset="0.5" stop-color="#4fc3f7"/> <stop offset="1" stop-color="#80deea"/> </linearGradient> </defs> <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#gtile)" stroke="#2b3743" stroke-width="4"/> <path d="M34 180 H78 L128 50 L178 180 H222" fill="none" stroke="url(#gtrace)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/> <path d="M104 142 H152" fill="none" stroke="#e3e8ee" stroke-width="16" stroke-linecap="round"/> </svg><span>AETHER</span></div>
   <div class="sub"><span lang="en">User guide &amp; tutorials</span><span lang="id">Panduan &amp; tutorial</span></div>
   <div class="langs"><button data-set="en">English</button><button data-set="id">Indonesia</button></div>
-  <ol>
-    <li><a href="#start"><span lang="en">Quick start</span><span lang="id">Mulai cepat</span></a></li>
-    <li class="group"><span lang="en">Learn</span><span lang="id">Belajar</span></li>
+  <div class="search"><input id="q" type="search" autocomplete="off" placeholder="Search…  ( / )"></div>
+  <div id="results"></div>
+  <ol id="toc">
+    <li><a href="#start"><span lang="en">Before you start</span><span lang="id">Sebelum mulai</span></a></li>
+    <li><a href="#quick"><span lang="en">Quick start</span><span lang="id">Mulai cepat</span></a></li>
+    <li class="group"><span lang="en">Understand the basics</span><span lang="id">Memahami dasarnya</span></li>
     <li><a href="#levels"><span lang="en">dBFS, dB SPL, calibration</span><span lang="id">dBFS, dB SPL, kalibrasi</span></a></li>
-    <li><a href="#fft"><span lang="en">FFT size and time</span><span lang="id">Ukuran FFT dan waktu</span></a></li>
+    <li><a href="#fft"><span lang="en">FFT size and speed</span><span lang="id">Ukuran FFT dan kecepatan</span></a></li>
+    <li><a href="#avg"><span lang="en">Averaging and smoothing</span><span lang="id">Averaging dan smoothing</span></a></li>
     <li><a href="#tf"><span lang="en">Transfer function</span><span lang="id">Transfer function</span></a></li>
     <li><a href="#coherence"><span lang="en">Coherence</span><span lang="id">Coherence</span></a></li>
-    <li><a href="#phase"><span lang="en">Phase and time</span><span lang="id">Fase dan waktu</span></a></li>
+    <li><a href="#phase"><span lang="en">Phase, delay, alignment</span><span lang="id">Phase, delay, alignment</span></a></li>
     <li><a href="#irconcept"><span lang="en">Impulse response</span><span lang="id">Impulse response</span></a></li>
+    <li class="group"><span lang="en">Pages of the app</span><span lang="id">Halaman aplikasi</span></li>
+    <li><a href="#p-devices">Audio Devices</a></li>
+    <li><a href="#p-cal">Calibration</a></li>
+    <li><a href="#p-rta">RTA &amp; Spectrograph</a></li>
+    <li><a href="#p-tf">Transfer Function</a></li>
+    <li><a href="#p-ir">Impulse Response</a></li>
+    <li><a href="#p-spl">SPL Meters &amp; Logs</a></li>
+    <li><a href="#p-gen">Signal Generator</a></li>
+    <li><a href="#p-data">Traces, Targets &amp; Library</a></li>
+    <li><a href="#p-other">Remote &amp; API, Settings</a></li>
     <li class="group"><span lang="en">Tutorials</span><span lang="id">Tutorial</span></li>
     <li><a href="#t1">1 · <span lang="en">First look with the RTA</span><span lang="id">Melihat spektrum dengan RTA</span></a></li>
     <li><a href="#t2">2 · <span lang="en">Calibrate for dB SPL</span><span lang="id">Kalibrasi ke dB SPL</span></a></li>
-    <li><a href="#t3">3 · <span lang="en">Measure a system</span><span lang="id">Mengukur sistem</span></a></li>
+    <li><a href="#t3">3 · <span lang="en">Measure a sound system</span><span lang="id">Mengukur sound system</span></a></li>
     <li><a href="#t4">4 · <span lang="en">Align sub to main</span><span lang="id">Alignment sub ke main</span></a></li>
     <li><a href="#t5">5 · <span lang="en">EQ to a target</span><span lang="id">EQ ke target</span></a></li>
     <li><a href="#t6">6 · <span lang="en">Ring out monitors</span><span lang="id">Ring-out monitor</span></a></li>
@@ -89,7 +119,7 @@
     <li><a href="#t8">8 · <span lang="en">SPL monitoring and logs</span><span lang="id">Monitoring SPL dan log</span></a></li>
     <li><a href="#t9">9 · <span lang="en">Room acoustics</span><span lang="id">Akustik ruangan</span></a></li>
     <li class="group"><span lang="en">Reference</span><span lang="id">Referensi</span></li>
-    <li><a href="#trust"><span lang="en">Warnings and troubleshooting</span><span lang="id">Peringatan dan troubleshooting</span></a></li>
+    <li><a href="#trust"><span lang="en">Warnings and fixes</span><span lang="id">Peringatan dan solusinya</span></a></li>
     <li><a href="#keys"><span lang="en">Keyboard</span><span lang="id">Keyboard</span></a></li>
     <li><a href="#safety"><span lang="en">Safety</span><span lang="id">Keselamatan</span></a></li>
     <li><a href="#glossary"><span lang="en">Glossary</span><span lang="id">Glosarium</span></a></li>
@@ -97,54 +127,115 @@
 </nav>
 
 <main>
-<section>
+<!-- ================================================================== INTRO -->
+<section id="intro">
   <h1><span lang="en">AETHER guide</span><span lang="id">Panduan AETHER</span></h1>
-  <p class="lead" lang="en">Acoustic measurement for live sound, installations and rooms: what each page does, the ideas behind the
-    numbers, and step-by-step tutorials for the jobs you do on site.</p>
-  <p class="lead" lang="id">Pengukuran akustik untuk live sound, instalasi dan ruangan: fungsi tiap halaman, konsep di balik angka-angkanya,
-    dan tutorial langkah demi langkah untuk pekerjaan di lapangan.</p>
-  <div class="warn" lang="en"><strong>Not a certified instrument</strong>AETHER follows published methods (IEC 61672-1,
-    IEC 61260-1, ISO 3382, IEC 60268-16) but software calibration does not make your measurement chain class 1 or
-    class 2. For legal or contractual measurements, use certified equipment and keep AETHER's results as supporting data.</div>
-  <div class="warn" lang="id"><strong>Bukan alat ukur bersertifikat</strong>AETHER mengikuti metode yang dipublikasikan
-    (IEC 61672-1, IEC 61260-1, ISO 3382, IEC 60268-16), tetapi kalibrasi software tidak membuat rangkaian ukurmu menjadi
-    class 1 atau class 2. Untuk pengukuran yang bersifat legal atau kontraktual, pakai alat bersertifikat dan gunakan hasil
-    AETHER sebagai data pendukung.</div>
-  <div class="note" lang="en"><strong>About the screenshots</strong>They were made with AETHER's built-in virtual test cable
-    and synthetic demo data, so no real loudspeaker or room is shown.</div>
-  <div class="note" lang="id"><strong>Tentang screenshot</strong>Semua dibuat dengan kabel uji virtual bawaan AETHER dan data
-    demo sintetis, jadi tidak ada loudspeaker atau ruangan sungguhan yang ditampilkan.</div>
+  <p class="lead" lang="en">AETHER measures sound: how loud it is, which frequencies are too strong or too weak, how two
+    loudspeakers work together, and how a room behaves. This guide explains each idea in plain words, describes
+    every page of the app, and walks you through real jobs step by step.</p>
+  <p class="lead" lang="id">AETHER mengukur suara: seberapa keras, frekuensi mana yang terlalu kuat atau terlalu lemah, bagaimana
+    dua loudspeaker bekerja bersama, dan bagaimana sebuah ruangan berperilaku. Panduan ini menjelaskan setiap konsep dengan
+    bahasa sederhana, menerangkan setiap halaman aplikasi, dan memandu pekerjaan nyata langkah demi langkah.</p>
+  <div class="box warn" lang="en"><b>Not a certified instrument</b>AETHER follows published measurement standards, but a
+    software calibration does not turn your microphone and interface into a certified (class 1 or class 2) sound level
+    meter. If a measurement has legal weight (a noise permit, a contract), use certified equipment and keep AETHER's
+    results as supporting data.</div>
+  <div class="box warn" lang="id"><b>Bukan alat ukur bersertifikat</b>AETHER mengikuti standar pengukuran yang dipublikasikan,
+    tapi kalibrasi software tidak membuat mic dan interface-mu menjadi sound level meter bersertifikat (class 1 atau class 2).
+    Kalau pengukuran punya bobot hukum (izin kebisingan, kontrak), pakai alat bersertifikat dan gunakan hasil AETHER sebagai
+    data pendukung.</div>
+  <div class="box short" lang="en"><b>How to read this guide</b><span class="ui">Blue bold words</span> are buttons and
+    settings exactly as they appear in the app. <span class="term">Bold words</span> are technical terms, explained where
+    they first appear and again in the <a href="#glossary">glossary</a>. Use the search box (press <kbd>/</kbd>) to jump to
+    any word.</div>
+  <div class="box short" lang="id"><b>Cara membaca panduan ini</b><span class="ui">Kata tebal berwarna biru</span> adalah tombol
+    dan setelan persis seperti di aplikasi. <span class="term">Kata tebal</span> adalah istilah teknis, dijelaskan saat pertama
+    muncul dan juga di <a href="#glossary">glosarium</a>. Pakai kotak pencarian (tekan <kbd>/</kbd>) untuk langsung ke kata apa saja.</div>
+  <p class="meta" lang="en">The screenshots were made with AETHER's built-in virtual test cable and synthetic demo data, so no
+    real loudspeaker or room is shown.</p>
+  <p class="meta" lang="id">Screenshot dibuat dengan kabel uji virtual bawaan AETHER dan data demo sintetis, jadi tidak ada
+    loudspeaker atau ruangan sungguhan yang ditampilkan.</p>
 </section>
 
-<!-- ============================================================== QUICK START -->
+<!-- ================================================================== BEFORE YOU START -->
 <section id="start">
-  <h2><span lang="en">Quick start</span><span lang="id">Mulai cepat</span></h2>
+  <h2><span lang="en">Before you start: what you need</span><span lang="id">Sebelum mulai: yang kamu butuhkan</span></h2>
   <div lang="en">
-  <ol class="steps">
-    <li><b>Connect</b> a measurement microphone (omni, flat response, phantom power if needed) to your audio interface.
-      For transfer functions you also need a <b>reference</b>: a loop from the interface output, or the generator's
-      internal reference.</li>
-    <li><b>Audio Devices:</b> press <span class="ui">Open input</span> (and <span class="ui">Open output</span> for the
-      generator). The first device sets the session sample rate; every other device must run at the same rate.</li>
-    <li><b>Calibration:</b> use an acoustic calibrator to get dB SPL (<a href="#t2">tutorial 2</a>). Without it, levels are in dBFS.</li>
-    <li><b>Measure:</b> add an engine on the RTA, Transfer Function or SPL page. Every control drives the running engine directly.</li>
-    <li><b>Capture</b> (<kbd>Space</kbd>) keeps a trace to compare later. Sessions save everything; the workspace is also
-      copied every minute and restored on the next start (with the generator off).</li>
-  </ol>
+    <table>
+      <tr><th>Item</th><th>Why</th></tr>
+      <tr><td>Measurement microphone</td><td class="wrap">An <b>omnidirectional</b> mic (picks up sound equally from all
+        directions) with a flat frequency response. Vocal mics colour the sound, so the measurement would show the mic
+        instead of the system. Most measurement mics need <b>phantom power</b> (48 V from the interface).</td></tr>
+      <tr><td>Audio interface</td><td class="wrap">At least one input for the mic. For transfer functions, a second input for
+        the reference is useful (see below). WASAPI (built into Windows) works with almost any interface.</td></tr>
+      <tr><td>Acoustic calibrator <span class="meta">(optional)</span></td><td class="wrap">A small device that fits over the
+        mic and plays a known level, usually 94 or 114 dB SPL. You need it to read true <b>dB SPL</b> (real loudness).</td></tr>
+      <tr><td>Cables</td><td class="wrap">To send the generator's signal into the sound system, and optionally a short cable
+        from an interface output back into an input (the <b>reference loop</b>).</td></tr>
+    </table>
+    <h3>The reference signal, in one picture</h3>
+    <p>For a <b>transfer function</b> (comparing what goes into the system with what comes out), AETHER needs two signals:
+      the <b>reference</b>, the signal sent to the system, and the <b>measurement</b>, what the microphone hears.</p>
   </div>
   <div lang="id">
-  <ol class="steps">
-    <li><b>Sambungkan</b> mic ukur (omni, respons datar, phantom power bila perlu) ke audio interface. Untuk transfer function
-      kamu juga butuh <b>reference</b>: loop dari output interface, atau internal reference dari generator.</li>
-    <li><b>Audio Devices:</b> tekan <span class="ui">Open input</span> (dan <span class="ui">Open output</span> untuk generator).
-      Device pertama menentukan sample rate sesi; semua device lain harus memakai rate yang sama.</li>
-    <li><b>Calibration:</b> pakai acoustic calibrator agar level tampil dalam dB SPL (<a href="#t2">tutorial 2</a>). Tanpa itu,
-      level tampil dalam dBFS.</li>
-    <li><b>Ukur:</b> tambahkan engine di halaman RTA, Transfer Function atau SPL. Setiap kontrol langsung mengubah engine yang sedang jalan.</li>
-    <li><b>Capture</b> (<kbd>Space</kbd>) menyimpan trace untuk dibandingkan nanti. Session menyimpan semuanya; workspace juga
-      disalin tiap menit dan dipulihkan saat aplikasi dibuka lagi (dengan generator mati).</li>
-  </ol>
+    <table>
+      <tr><th>Barang</th><th>Untuk apa</th></tr>
+      <tr><td>Mic ukur</td><td class="wrap">Mic <b>omnidirectional</b> (menangkap suara sama rata dari semua arah) dengan respons
+        frekuensi yang datar. Mic vokal mewarnai suara, jadi hasil ukurnya malah menunjukkan karakter mic, bukan sistem.
+        Kebanyakan mic ukur butuh <b>phantom power</b> (48 V dari interface).</td></tr>
+      <tr><td>Audio interface</td><td class="wrap">Minimal satu input untuk mic. Untuk transfer function, input kedua untuk reference
+        sangat membantu (lihat di bawah). WASAPI (bawaan Windows) bisa dipakai dengan hampir semua interface.</td></tr>
+      <tr><td>Acoustic calibrator <span class="meta">(opsional)</span></td><td class="wrap">Alat kecil yang dipasang menutupi mic dan
+        memutar level yang sudah diketahui, biasanya 94 atau 114 dB SPL. Dibutuhkan untuk membaca <b>dB SPL</b> yang sebenarnya
+        (kerasnya suara di dunia nyata).</td></tr>
+      <tr><td>Kabel</td><td class="wrap">Untuk mengirim sinyal generator ke sound system, dan opsional satu kabel pendek dari output
+        interface kembali ke input (<b>reference loop</b>).</td></tr>
+    </table>
+    <h3>Sinyal reference, dalam satu gambar</h3>
+    <p>Untuk <b>transfer function</b> (membandingkan yang masuk ke sistem dengan yang keluar), AETHER butuh dua sinyal:
+      <b>reference</b>, yaitu sinyal yang dikirim ke sistem, dan <b>measurement</b>, yaitu yang didengar mic.</p>
   </div>
+<div class="diagram">AETHER generator ──► interface out 1 ──► mixer / processor ──► amplifier ──► loudspeaker
+                          │                                                          │  (sound travels)
+                          └──► interface in 2  = REFERENCE                            ▼
+                                                                      mic ──► interface in 1 = MEASUREMENT</div>
+  <p lang="en">No spare input for the loop? Turn on <span class="ui">internal reference</span> on the Signal Generator page:
+    AETHER then uses the signal it generates as the reference. A loop is still better when the processor adds latency,
+    because the loop goes through the same converters.</p>
+  <p lang="id">Tidak ada input kosong untuk loop? Nyalakan <span class="ui">internal reference</span> di halaman Signal Generator:
+    AETHER memakai sinyal yang ia buat sendiri sebagai reference. Loop tetap lebih baik kalau processor menambah latency,
+    karena loop melewati converter yang sama.</p>
+</section>
+
+<!-- ================================================================== QUICK START -->
+<section id="quick">
+  <h2><span lang="en">Quick start</span><span lang="id">Mulai cepat</span></h2>
+  <div lang="en"><ol class="steps">
+    <li><b>Audio Devices:</b> find your interface and press <span class="ui">Open input</span>. If you will play test
+      signals, also press <span class="ui">Open output</span>. The first device you open sets the <b>sample rate</b>
+      (samples per second, usually 48 000) for the whole session, and other devices must use the same rate.</li>
+    <li><b>Calibration</b> (optional but recommended): fit the calibrator and follow <a href="#t2">tutorial 2</a>. Until then
+      levels are shown in <b>dBFS</b> (relative to the interface's maximum) instead of dB SPL.</li>
+    <li><b>Measure:</b> open the RTA, Transfer Function or SPL page and add an engine. An <b>engine</b> is one running
+      measurement on one input, and you can run as many as the computer allows. Every setting you change applies to the
+      running engine immediately.</li>
+    <li><b>Capture</b> (<kbd>Space</kbd>) freezes the current curve as a <b>trace</b> you can compare later.</li>
+    <li><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) stores the session. AETHER also copies your workspace every minute and
+      restores it the next time it starts, always with the generator switched off.</li>
+  </ol></div>
+  <div lang="id"><ol class="steps">
+    <li><b>Audio Devices:</b> cari interface-mu lalu tekan <span class="ui">Open input</span>. Kalau akan memutar sinyal uji, tekan
+      juga <span class="ui">Open output</span>. Device pertama yang dibuka menentukan <b>sample rate</b> (jumlah sampel per
+      detik, biasanya 48 000) untuk seluruh sesi, dan device lain harus memakai rate yang sama.</li>
+    <li><b>Calibration</b> (opsional tapi disarankan): pasang calibrator lalu ikuti <a href="#t2">tutorial 2</a>. Sebelum itu, level
+      ditampilkan dalam <b>dBFS</b> (relatif terhadap batas maksimum interface), bukan dB SPL.</li>
+    <li><b>Ukur:</b> buka halaman RTA, Transfer Function atau SPL lalu tambahkan engine. <b>Engine</b> adalah satu pengukuran yang
+      berjalan pada satu input, dan kamu bisa menjalankan sebanyak yang sanggup ditangani komputer. Setiap setelan yang diubah
+      langsung berlaku pada engine yang sedang jalan.</li>
+    <li><b>Capture</b> (<kbd>Space</kbd>) membekukan kurva saat itu menjadi <b>trace</b> yang bisa dibandingkan nanti.</li>
+    <li><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) menyimpan session. AETHER juga menyalin workspace tiap menit dan memulihkannya
+      saat aplikasi dibuka lagi, selalu dengan generator dalam keadaan mati.</li>
+  </ol></div>
   <div class="cards">
     <a class="card" href="#t3"><b lang="en">Tune a PA</b><b lang="id">Tuning PA</b><span lang="en">Tutorials 3, 4, 5</span><span lang="id">Tutorial 3, 4, 5</span></a>
     <a class="card" href="#t6"><b lang="en">Before the show</b><b lang="id">Sebelum show</b><span lang="en">Tutorials 6, 7</span><span lang="id">Tutorial 6, 7</span></a>
@@ -153,524 +244,1305 @@
   </div>
 </section>
 
-<!-- ============================================================== CONCEPTS -->
+<!-- ================================================================== BASICS -->
 <section id="levels">
   <h2><span lang="en">dBFS, dB SPL and calibration</span><span lang="id">dBFS, dB SPL dan kalibrasi</span></h2>
   <div lang="en">
-    <p><b>dBFS</b> is a level relative to the interface's digital full scale. 0 dBFS is the RMS level of a full-scale sine
-      (AES17). It says nothing about loudness in the room, because it depends on the mic, preamp gain and interface.</p>
-    <p><b>dB SPL</b> is sound pressure, relative to 20 µPa. To read dB SPL, AETHER needs the offset between the two for
-      that exact chain (mic + preamp gain + interface). An acoustic calibrator gives it directly: it produces a known
-      level, usually 94 or 114 dB SPL at 1 kHz.</p>
-    <p>A calibration is only valid for the chain it was made with. <b>If you change the preamp gain, calibrate again.</b>
-      Each SPL meter shows how and when its input was calibrated.</p>
+    <p><b>Decibels (dB)</b> compare two levels on a log scale: +6 dB is about twice the pressure, +10 dB sounds roughly
+      twice as loud, and 0 dB means "equal to the reference".</p>
+    <p><b>dBFS</b> (decibels relative to full scale) measures the digital signal. 0 dBFS is the loudest sine wave the
+      interface can record. Everything else is negative: −20 dBFS, −40 dBFS and so on. A dBFS value says nothing about
+      how loud the room is, because turning up the preamp gain raises it while the room stays the same.</p>
+    <p><b>dB SPL</b> (sound pressure level) is the real loudness in the air. A quiet room is about 30 dB SPL, a
+      conversation about 60, and a loud concert 100 or more. To show dB SPL, AETHER needs one number: the offset between
+      dBFS and dB SPL for your exact chain of mic, preamp gain and interface. A <b>calibrator</b> provides it, because it
+      plays a known level such as 94 dB SPL.</p>
+    <div class="box short"><b>In short</b>dBFS shows how full the recording is; dB SPL shows how loud the air is. You get from
+      one to the other with a calibration, which is valid only while the gain stays the same.</div>
+    <div class="box warn"><b>Common mistake</b>Changing the preamp gain after calibrating. Every dB of gain change is a dB of
+      error. Calibrate again after any gain change.</div>
   </div>
   <div lang="id">
-    <p><b>dBFS</b> adalah level relatif terhadap full scale digital interface. 0 dBFS adalah level RMS sinus full scale
-      (AES17). Angka ini tidak menunjukkan kerasnya suara di ruangan, karena tergantung mic, gain preamp dan interface.</p>
-    <p><b>dB SPL</b> adalah tekanan suara, relatif terhadap 20 µPa. Untuk membaca dB SPL, AETHER perlu selisih antara keduanya
-      untuk rangkaian itu persis (mic + gain preamp + interface). Acoustic calibrator memberikannya langsung: alat itu
-      menghasilkan level yang diketahui, biasanya 94 atau 114 dB SPL di 1 kHz.</p>
-    <p>Kalibrasi hanya berlaku untuk rangkaian saat kalibrasi dibuat. <b>Kalau gain preamp diubah, kalibrasi ulang.</b>
-      Setiap meter SPL menampilkan cara dan waktu kalibrasi input-nya.</p>
+    <p><b>Desibel (dB)</b> membandingkan dua level dalam skala logaritmik: +6 dB kira-kira dua kali tekanan, +10 dB terdengar
+      kira-kira dua kali lebih keras, dan 0 dB artinya "sama dengan acuannya".</p>
+    <p><b>dBFS</b> (desibel relatif terhadap full scale) mengukur sinyal digital. 0 dBFS adalah gelombang sinus paling keras yang
+      bisa direkam interface. Nilai lainnya negatif: −20 dBFS, −40 dBFS, dan seterusnya. Nilai dBFS tidak menunjukkan seberapa
+      keras ruangannya, karena menaikkan gain preamp akan menaikkan angkanya padahal ruangannya tetap sama.</p>
+    <p><b>dB SPL</b> (sound pressure level) adalah kerasnya suara yang sebenarnya di udara. Ruangan sunyi sekitar 30 dB SPL,
+      percakapan sekitar 60, dan konser yang keras 100 atau lebih. Untuk menampilkan dB SPL, AETHER butuh satu angka: selisih
+      antara dBFS dan dB SPL untuk rangkaian mic, gain preamp dan interface-mu. <b>Calibrator</b> memberikan angka itu, karena
+      memutar level yang sudah diketahui, misalnya 94 dB SPL.</p>
+    <div class="box short"><b>Singkatnya</b>dBFS menunjukkan seberapa "penuh" rekamannya; dB SPL menunjukkan seberapa keras udaranya.
+      Dari satu ke yang lain dihubungkan oleh kalibrasi, yang hanya berlaku selama gain tidak diubah.</div>
+    <div class="box warn"><b>Kesalahan umum</b>Mengubah gain preamp setelah kalibrasi. Setiap dB perubahan gain berarti satu dB
+      kesalahan. Kalibrasi ulang setiap kali gain diubah.</div>
   </div>
 </section>
 
 <section id="fft">
-  <h2><span lang="en">FFT size, resolution and response time</span><span lang="id">Ukuran FFT, resolusi dan waktu respons</span></h2>
+  <h2><span lang="en">FFT size: detail versus speed</span><span lang="id">Ukuran FFT: detail lawan kecepatan</span></h2>
   <div lang="en">
-    <p>An FFT looks at a block of signal (the <b>window</b>) and splits it into frequency lines. A bigger FFT gives finer
-      frequency resolution, which matters at low frequencies, but each spectrum then covers a longer stretch of time.
-      A change in the signal takes about one window to show fully. AETHER shows the window in the RTA readout and still
-      updates the display 25 times a second.</p>
+    <p>An <b>FFT</b> (Fast Fourier Transform) takes a short piece of the signal, called the <b>window</b>, and works out how
+      much of each frequency it contains. The <b>FFT size</b> is how many samples that piece holds.</p>
+    <ul>
+      <li><b>Bigger FFT:</b> finer frequency detail. The lines are closer together, which matters at low frequencies, where
+        notes are only a few hertz apart.</li>
+      <li><b>But:</b> the window is longer, so a change in the sound takes longer to show fully. A 16384-point window at
+        48 kHz holds 341 ms of sound.</li>
+    </ul>
+    <p>AETHER shows the window length in the RTA readout, and still redraws the display 25 times a second at any size.
+      If the display feels slow to react, the window, not the computer, is usually the reason.</p>
   </div>
   <div lang="id">
-    <p>FFT melihat satu blok sinyal (<b>window</b>) dan memecahnya menjadi garis-garis frekuensi. FFT yang lebih besar memberi
-      resolusi frekuensi lebih halus, penting di frekuensi rendah, tapi setiap spektrum mencakup potongan waktu yang lebih
-      panjang. Perubahan sinyal butuh kira-kira satu window untuk tampil penuh. AETHER menampilkan panjang window di readout
-      RTA, dan layar tetap update 25 kali per detik.</p>
+    <p><b>FFT</b> (Fast Fourier Transform) mengambil sepotong pendek sinyal, disebut <b>window</b>, lalu menghitung seberapa banyak
+      isi tiap frekuensinya. <b>Ukuran FFT</b> adalah jumlah sampel dalam potongan itu.</p>
+    <ul>
+      <li><b>FFT lebih besar:</b> detail frekuensi lebih halus. Jarak antar garis lebih rapat, dan ini penting di frekuensi rendah,
+        tempat nada-nada hanya berjarak beberapa hertz.</li>
+      <li><b>Tapi:</b> window-nya lebih panjang, jadi perubahan suara butuh waktu lebih lama untuk tampil penuh. Window 16384 titik
+        di 48 kHz berisi 341 ms suara.</li>
+    </ul>
+    <p>AETHER menampilkan panjang window di readout RTA, dan layar tetap digambar ulang 25 kali per detik di ukuran berapa pun.
+      Kalau tampilan terasa lambat bereaksi, penyebabnya biasanya window-nya, bukan komputernya.</p>
   </div>
   <table>
-    <tr><th>FFT (48 kHz)</th><th><span lang="en">Line spacing</span><span lang="id">Jarak garis</span></th><th><span lang="en">Window</span><span lang="id">Window</span></th><th><span lang="en">Good for</span><span lang="id">Cocok untuk</span></th></tr>
-    <tr><td>4096</td><td>11.7 Hz</td><td>85 ms</td><td><span lang="en">fast response, banded RTA</span><span lang="id">respons cepat, RTA ber-band</span></td></tr>
-    <tr><td>16384</td><td>2.9 Hz</td><td>341 ms</td><td><span lang="en">general RTA, ring-out</span><span lang="id">RTA umum, ring-out</span></td></tr>
-    <tr><td>65536</td><td>0.73 Hz</td><td>1.4 s</td><td><span lang="en">subwoofers, room modes</span><span lang="id">subwoofer, room mode</span></td></tr>
+    <tr><th>FFT (48 kHz)</th><th><span lang="en">Line spacing</span><span lang="id">Jarak garis</span></th><th>Window</th><th><span lang="en">Use it for</span><span lang="id">Cocok untuk</span></th></tr>
+    <tr><td>2048 – 4096</td><td>23 – 12 Hz</td><td>43 – 85 ms</td><td class="wrap"><span lang="en">fast reaction; with 1/3-octave banding for an overview</span><span lang="id">reaksi cepat; dengan banding 1/3 oktaf untuk gambaran umum</span></td></tr>
+    <tr><td>16384</td><td>2.9 Hz</td><td>341 ms</td><td class="wrap"><span lang="en">general RTA work, ring-out, tone checks</span><span lang="id">RTA umum, ring-out, cek nada</span></td></tr>
+    <tr><td>65536</td><td>0.73 Hz</td><td>1.4 s</td><td class="wrap"><span lang="en">subwoofers, room modes (very slow to react)</span><span lang="id">subwoofer, room mode (sangat lambat bereaksi)</span></td></tr>
   </table>
-  <div class="tip" lang="en"><strong>Multi-time-window (MTW)</strong>The transfer function uses long windows at low
-    frequencies and short ones at high frequencies, so you get detail in the lows and fast, clean highs at the same time.
-    It is the default for system tuning.</div>
-  <div class="tip" lang="id"><strong>Multi-time-window (MTW)</strong>Transfer function memakai window panjang di frekuensi
-    rendah dan window pendek di frekuensi tinggi, sehingga low mendapat detail dan high tetap cepat dan bersih sekaligus. Ini
-    default untuk tuning sistem.</div>
-  <p lang="en"><b>Averaging</b> steadies a noisy reading over time; <b>smoothing</b> (1/48 to 1/1 octave) averages neighbouring
-    frequencies, so you see the trend that EQ can act on instead of every ripple.</p>
-  <p lang="id"><b>Averaging</b> menstabilkan bacaan yang berisik terhadap waktu; <b>smoothing</b> (1/48 sampai 1/1 oktaf)
-    merata-ratakan frekuensi yang berdekatan, jadi yang terlihat adalah tren yang bisa ditangani EQ, bukan setiap riak.</p>
+  <div class="box tip" lang="en"><b>MTW: the best of both</b>On the Transfer Function page, <span class="ui">MTW (multi-time-window)</span>
+    uses long windows for low frequencies and short windows for high frequencies at the same time, so you get detail in
+    the lows and fast, clean highs. Use it for system tuning unless you have a reason not to.</div>
+  <div class="box tip" lang="id"><b>MTW: yang terbaik dari keduanya</b>Di halaman Transfer Function, <span class="ui">MTW (multi-time-window)</span>
+    memakai window panjang untuk frekuensi rendah dan window pendek untuk frekuensi tinggi secara bersamaan, jadi low tetap detail
+    dan high tetap cepat dan bersih. Pakai ini untuk tuning sistem kecuali ada alasan khusus.</div>
+  <p lang="en"><b>Window</b> also names the shape applied to each piece (<span class="ui">Hann</span>, <span class="ui">Flat Top</span>
+    and others). <span class="ui">Hann</span> is the all-round choice. <span class="ui">Flat Top</span> reads the level of a pure
+    tone precisely but blurs the frequencies. <span class="ui">Overlap</span> lets the pieces overlap so nothing between
+    them is missed; 50 % is fine.</p>
+  <p lang="id"><b>Window</b> juga berarti bentuk yang diterapkan pada tiap potongan (<span class="ui">Hann</span>,
+    <span class="ui">Flat Top</span>, dan lainnya). <span class="ui">Hann</span> adalah pilihan serbaguna. <span class="ui">Flat Top</span>
+    membaca level nada murni dengan tepat tapi membuat frekuensinya kabur. <span class="ui">Overlap</span> membuat potongan-potongan
+    saling tumpang-tindih supaya tidak ada yang terlewat di antaranya; 50 % sudah cukup.</p>
+</section>
+
+<section id="avg">
+  <h2><span lang="en">Averaging and smoothing</span><span lang="id">Averaging dan smoothing</span></h2>
+  <div lang="en">
+    <p>Noise and music jump around from moment to moment. Two tools steady the picture:</p>
+    <ul>
+      <li><b>Averaging</b> combines several moments in time.
+        <ul>
+          <li><span class="ui">Exponential</span>: newer moments count more; set its time in seconds.</li>
+          <li><span class="ui">FIFO</span>: a moving average of the last N frames.</li>
+          <li><span class="ui">Infinite</span>: everything since the last <span class="ui">Reset avg</span>.</li>
+        </ul>
+        Longer averaging gives a calmer curve but a slower reaction.</li>
+      <li><b>Smoothing</b> (<span class="ui">1/48 oct</span> to <span class="ui">1/1 oct</span>) combines neighbouring
+        frequencies. 1/24 or 1/12 octave keeps detail. 1/6 or 1/3 octave shows the overall trend, which is what EQ can
+        actually fix.</li>
+    </ul>
+    <p>An <b>octave</b> is a doubling of frequency, for example 500 Hz to 1 kHz. "1/3 octave" is a third of that step.</p>
+  </div>
+  <div lang="id">
+    <p>Noise dan musik naik-turun dari waktu ke waktu. Dua alat membuat gambarnya stabil:</p>
+    <ul>
+      <li><b>Averaging</b> menggabungkan beberapa saat dalam waktu.
+        <ul>
+          <li><span class="ui">Exponential</span>: saat yang lebih baru lebih berpengaruh; waktunya diatur dalam detik.</li>
+          <li><span class="ui">FIFO</span>: rata-rata bergerak dari N frame terakhir.</li>
+          <li><span class="ui">Infinite</span>: semuanya sejak <span class="ui">Reset avg</span> terakhir.</li>
+        </ul>
+        Averaging yang lebih panjang membuat kurva lebih tenang, tapi reaksinya lebih lambat.</li>
+      <li><b>Smoothing</b> (<span class="ui">1/48 oct</span> sampai <span class="ui">1/1 oct</span>) menggabungkan frekuensi yang
+        bersebelahan. 1/24 atau 1/12 oktaf mempertahankan detail. 1/6 atau 1/3 oktaf menunjukkan tren keseluruhan, yaitu yang
+        memang bisa diperbaiki EQ.</li>
+    </ul>
+    <p><b>Oktaf</b> adalah lipat dua frekuensi, misalnya 500 Hz ke 1 kHz. "1/3 oktaf" adalah sepertiga langkah itu.</p>
+  </div>
 </section>
 
 <section id="tf">
   <h2><span lang="en">The transfer function</span><span lang="id">Transfer function</span></h2>
   <div lang="en">
-    <p>A transfer function compares what goes <b>into</b> a system (the reference) with what comes <b>out</b> (the
-      measurement microphone). Because it is a ratio, it works with any signal, including music during a show, as
-      long as the reference contains it. It shows:</p>
+    <p>A <b>transfer function</b> answers the question "what does this system do to my signal?". It compares the
+      <b>reference</b> (what went in) with the <b>measurement</b> (what the mic heard). Because it is a comparison, any
+      signal works: pink noise, a sweep, or the music during a show.</p>
     <ul>
-      <li><b>Magnitude:</b> how much louder or quieter the system makes each frequency;</li>
-      <li><b>Phase:</b> how far each frequency is shifted in time;</li>
-      <li><b>Coherence:</b> how much of the measured signal really comes from the reference (see the next section).</li>
+      <li><b>Magnitude</b> (top graph): how much louder (+) or quieter (−) the system makes each frequency. A flat line means
+        the system is neutral.</li>
+      <li><b>Phase</b>: how much each frequency is shifted in time, in degrees. It matters when two sources play together
+        (see <a href="#phase">phase and alignment</a>).</li>
+      <li><b>Coherence</b>: how trustworthy each part of the curve is (see <a href="#coherence">coherence</a>).</li>
+      <li><b>Live impulse response</b>: the same measurement shown over time. The tallest peak is the direct sound.</li>
     </ul>
-    <p>The sound takes time to travel from the loudspeaker to the mic, so the reference must be <b>delayed</b> by the
-      same amount. Press <span class="ui">Find delay</span> (<kbd>F</kbd>). Without the right delay the phase spins wildly
-      and coherence collapses. AETHER then shows an amber <b>LOW COHERENCE</b> banner that names the mismatch.</p>
+    <h3>Why the delay matters</h3>
+    <p>Sound needs time to travel from the loudspeaker to the mic: about 2.9 ms per metre. The reference must be
+      <b>delayed</b> by the same amount, otherwise AETHER compares the mic signal with the wrong moment of the reference.
+      Press <span class="ui">Find delay</span> (<kbd>F</kbd>); AETHER finds and applies the delay, and also shows the
+      distance in metres.</p>
+    <div class="box warn"><b>Common mistake</b>Forgetting <span class="ui">Find delay</span>, or moving the mic without finding it
+      again. The phase then spins and coherence collapses. AETHER shows an amber <b>LOW COHERENCE</b> banner that says what
+      to do.</div>
   </div>
   <div lang="id">
-    <p>Transfer function membandingkan apa yang <b>masuk</b> ke sistem (reference) dengan apa yang <b>keluar</b> (mic ukur).
-      Karena ini perbandingan, ia bekerja dengan sinyal apa saja, termasuk musik saat show, asalkan sinyal itu ada di
-      reference. Yang ditampilkan:</p>
+    <p><b>Transfer function</b> menjawab pertanyaan "apa yang dilakukan sistem ini terhadap sinyalku?". Ia membandingkan
+      <b>reference</b> (yang masuk) dengan <b>measurement</b> (yang didengar mic). Karena berupa perbandingan, sinyal apa pun bisa
+      dipakai: pink noise, sweep, atau musik saat show.</p>
     <ul>
-      <li><b>Magnitude:</b> seberapa keras atau pelan sistem membuat tiap frekuensi;</li>
-      <li><b>Phase:</b> seberapa jauh tiap frekuensi tergeser dalam waktu;</li>
-      <li><b>Coherence:</b> seberapa banyak sinyal terukur yang benar-benar berasal dari reference (lihat bagian berikut).</li>
+      <li><b>Magnitude</b> (grafik atas): seberapa lebih keras (+) atau lebih pelan (−) sistem membuat tiap frekuensi. Garis datar
+        berarti sistemnya netral.</li>
+      <li><b>Phase</b>: seberapa jauh tiap frekuensi bergeser dalam waktu, dalam derajat. Penting saat dua sumber berbunyi bersama
+        (lihat <a href="#phase">phase dan alignment</a>).</li>
+      <li><b>Coherence</b>: seberapa bisa dipercaya tiap bagian kurva (lihat <a href="#coherence">coherence</a>).</li>
+      <li><b>Live impulse response</b>: pengukuran yang sama ditampilkan terhadap waktu. Puncak tertinggi adalah suara langsung.</li>
     </ul>
-    <p>Suara butuh waktu untuk berjalan dari loudspeaker ke mic, jadi reference harus <b>di-delay</b> sebesar itu juga. Tekan
-      <span class="ui">Find delay</span> (<kbd>F</kbd>). Tanpa delay yang benar, phase berputar liar dan coherence anjlok.
-      AETHER lalu menampilkan banner kuning <b>LOW COHERENCE</b> yang menyebutkan selisihnya.</p>
+    <h3>Kenapa delay penting</h3>
+    <p>Suara butuh waktu untuk berjalan dari loudspeaker ke mic: sekitar 2,9 ms per meter. Reference harus <b>di-delay</b> sebesar
+      itu juga, kalau tidak AETHER membandingkan sinyal mic dengan saat yang salah dari reference. Tekan
+      <span class="ui">Find delay</span> (<kbd>F</kbd>); AETHER mencari dan memasang delay-nya, sekaligus menampilkan jaraknya
+      dalam meter.</p>
+    <div class="box warn"><b>Kesalahan umum</b>Lupa <span class="ui">Find delay</span>, atau memindahkan mic tanpa mencarinya lagi.
+      Akibatnya phase berputar-putar dan coherence anjlok. AETHER menampilkan banner kuning <b>LOW COHERENCE</b> yang memberi
+      tahu apa yang harus dilakukan.</div>
   </div>
 </section>
 
 <section id="coherence">
   <h2><span lang="en">Coherence: can I trust this curve?</span><span lang="id">Coherence: bisakah kurva ini dipercaya?</span></h2>
   <div lang="en">
-    <p>Coherence runs from 0 to 100 %. High coherence means the measured sound is explained by the reference, so the
-      curve is reliable there. It drops when:</p>
+    <p><b>Coherence</b> (0 – 100 %) tells you how much of what the mic hears really comes from your reference signal.
+      Near 100 % the curve is reliable. It drops when:</p>
     <ul>
-      <li>noise, crowd or other sources are louder than your signal;</li>
-      <li>the delay is wrong (the measurement and reference no longer line up);</li>
-      <li>late reverberation dominates (common at high frequencies far from the loudspeaker);</li>
-      <li>the signal has no energy at that frequency.</li>
+      <li>other sound is louder than your signal: audience, air conditioning, other loudspeakers;</li>
+      <li>the delay is wrong;</li>
+      <li>the room's reverberation is stronger than the direct sound, which is common at high frequencies far from the
+        loudspeaker;</li>
+      <li>your signal has little energy at that frequency.</li>
     </ul>
-    <p>Rule of thumb: don't EQ where coherence is low. AETHER can blank weak points (<span class="ui">Coherence blank</span>),
-      warns after 3 s below 60 %, and adds a quality note to captures made in that state.</p>
+    <div class="box short"><b>In short</b>Only make decisions, especially EQ, where coherence is high. Above about 80 % is solid,
+      below 50 % treat the curve as noise. <span class="ui">Coherence blank</span> hides the unreliable points for you.</div>
   </div>
   <div lang="id">
-    <p>Coherence bernilai 0 sampai 100 %. Coherence tinggi berarti suara terukur bisa dijelaskan oleh reference, jadi kurvanya
-      bisa dipercaya di situ. Coherence turun kalau:</p>
+    <p><b>Coherence</b> (0 – 100 %) memberi tahu seberapa banyak yang didengar mic benar-benar berasal dari sinyal reference-mu.
+      Mendekati 100 % berarti kurvanya bisa dipercaya. Coherence turun kalau:</p>
     <ul>
-      <li>noise, penonton atau sumber lain lebih keras dari sinyalmu;</li>
-      <li>delay salah (pengukuran dan reference tidak lagi sejajar);</li>
-      <li>dengung (reverb) akhir mendominasi, umum di frekuensi tinggi jauh dari loudspeaker;</li>
-      <li>sinyal tidak punya energi di frekuensi itu.</li>
+      <li>suara lain lebih keras dari sinyalmu: penonton, AC, loudspeaker lain;</li>
+      <li>delay-nya salah;</li>
+      <li>dengung ruangan lebih kuat dari suara langsung, yang umum terjadi di frekuensi tinggi jauh dari loudspeaker;</li>
+      <li>sinyalmu hampir tidak punya energi di frekuensi itu.</li>
     </ul>
-    <p>Patokannya: jangan EQ di bagian yang coherence-nya rendah. AETHER bisa menyembunyikan titik lemah
-      (<span class="ui">Coherence blank</span>), memberi peringatan setelah 3 detik di bawah 60 %, dan menambahkan catatan
-      kualitas pada capture yang dibuat dalam kondisi itu.</p>
+    <div class="box short"><b>Singkatnya</b>Ambil keputusan, terutama EQ, hanya di bagian yang coherence-nya tinggi. Di atas sekitar
+      80 % sudah solid, di bawah 50 % anggap kurvanya noise. <span class="ui">Coherence blank</span> menyembunyikan titik-titik
+      yang tidak bisa dipercaya untukmu.</div>
   </div>
 </section>
 
 <section id="phase">
-  <h2><span lang="en">Phase, time and alignment</span><span lang="id">Fase, waktu dan alignment</span></h2>
+  <h2><span lang="en">Phase, delay and alignment</span><span lang="id">Phase, delay dan alignment</span></h2>
   <div lang="en">
-    <p>When two sources (sub and main, main and fill) cover the same frequencies, they add up fully only where their
-      phase matches. A difference of 180° cancels. The phase plot normally wraps at ±180°. The
-      <span class="ui">unwrapped</span> view draws it continuously, showing each source only where it has signal, so you can
-      follow the slopes through a crossover.</p>
-    <p>A steeper downward phase slope means more delay. <b>Group delay</b> shows the same thing directly, in milliseconds.</p>
+    <p>When two loudspeakers play the same frequency, they add up fully only if their sound waves rise and fall together,
+      which is called <b>in phase</b>. If one is half a wave late (<b>180°</b>), they cancel. The <b>crossover</b>, where a
+      sub hands over to the main or a fill to the main, is exactly where both play together, so this is where alignment
+      matters.</p>
+    <p><b>Alignment</b> means choosing a delay, and sometimes a polarity flip, for one source so both arrive in phase
+      through the crossover. AETHER can calculate it for you (<a href="#t4">tutorial 4</a>).</p>
+    <ul>
+      <li><b>Polarity</b> flips the signal upside down. On a processor it is usually a "polarity" or "Ø" button.</li>
+      <li>The phase plot normally wraps from +180° to −180°, which looks like jumps. <span class="ui">unwrapped</span> draws it
+        continuously and shows each source only where it has signal.</li>
+      <li><b>Group delay</b> shows the same information in milliseconds: how late each frequency arrives.</li>
+    </ul>
   </div>
   <div lang="id">
-    <p>Saat dua sumber (sub dan main, main dan fill) menutupi frekuensi yang sama, keduanya hanya menjumlah penuh di tempat
-      phase-nya cocok. Selisih 180° saling meniadakan (cancel). Plot phase biasanya terlipat di ±180°. Tampilan
-      <span class="ui">unwrapped</span> menggambarnya bersambung dan menampilkan tiap sumber hanya di bagian yang ada
-      sinyalnya, jadi kemiringannya bisa diikuti melewati crossover.</p>
-    <p>Kemiringan phase yang makin curam ke bawah berarti delay makin besar. <b>Group delay</b> menunjukkan hal yang sama langsung
-      dalam milidetik.</p>
+    <p>Saat dua loudspeaker memainkan frekuensi yang sama, keduanya hanya menjumlah penuh kalau gelombang suaranya naik dan turun
+      bersamaan, yang disebut <b>sefase (in phase)</b>. Kalau salah satunya terlambat setengah gelombang (<b>180°</b>), keduanya
+      saling meniadakan. <b>Crossover</b>, tempat sub menyerahkan ke main atau fill ke main, adalah tepat bagian di mana keduanya
+      berbunyi bersama, jadi di sinilah alignment penting.</p>
+    <p><b>Alignment</b> berarti memilih delay, dan kadang membalik polaritas, untuk salah satu sumber supaya keduanya tiba sefase di
+      area crossover. AETHER bisa menghitungnya untukmu (<a href="#t4">tutorial 4</a>).</p>
+    <ul>
+      <li><b>Polaritas</b> membalik sinyal menjadi terbalik atas-bawah. Di processor biasanya berupa tombol "polarity" atau "Ø".</li>
+      <li>Plot phase biasanya terlipat dari +180° ke −180°, sehingga terlihat seperti lompatan. <span class="ui">unwrapped</span>
+        menggambarnya bersambung dan menampilkan tiap sumber hanya di bagian yang ada sinyalnya.</li>
+      <li><b>Group delay</b> menampilkan informasi yang sama dalam milidetik: seberapa terlambat tiap frekuensi tiba.</li>
+    </ul>
   </div>
 </section>
 
 <section id="irconcept">
   <h2><span lang="en">Impulse response</span><span lang="id">Impulse response</span></h2>
   <div lang="en">
-    <p>The impulse response is what a room or system does to one click: the direct sound, then reflections, then the
-      decaying reverberation. From it AETHER derives the arrival time and distance, the reflections (ETC), decay times
-      (EDT, T20, T30, RT60), clarity (C50, C80) and speech intelligibility (STI). Decay values are flagged when the
-      measurement is too noisy for the ISO 3382 range.</p>
+    <p>Imagine clapping once in a room: you hear the clap itself, then echoes from walls, then a fading tail. The
+      <b>impulse response</b> (IR) is exactly that, measured precisely. AETHER derives from it:</p>
+    <ul>
+      <li><b>arrival time and distance</b> of the direct sound;</li>
+      <li><b>reflections</b>: echoes that stand out, with their delay and level (the <b>ETC</b> view shows them);</li>
+      <li><b>RT60</b> and its relatives <b>EDT</b>, <b>T20</b>, <b>T30</b>: how long the room takes to go quiet. Long values
+        make speech blurry;</li>
+      <li><b>C50</b> and <b>C80</b> (clarity): how much early sound arrives compared with late sound;</li>
+      <li><b>STI</b> (Speech Transmission Index, 0 – 1): how well speech will be understood. Above 0.6 is good.</li>
+    </ul>
   </div>
   <div lang="id">
-    <p>Impulse response adalah apa yang dilakukan ruangan atau sistem terhadap satu bunyi "klik": suara langsung, lalu pantulan,
-      lalu dengung yang meluruh. Dari situ AETHER menghitung waktu tiba dan jarak, pantulan (ETC), waktu peluruhan (EDT, T20,
-      T30, RT60), kejelasan (C50, C80) dan kejelasan bicara (STI). Nilai peluruhan ditandai kalau pengukurannya terlalu
-      berisik untuk rentang ISO 3382.</p>
+    <p>Bayangkan bertepuk tangan sekali di sebuah ruangan: kamu mendengar tepukannya, lalu gema dari dinding, lalu ekor yang
+      memudar. <b>Impulse response</b> (IR) adalah persis itu, diukur dengan teliti. Dari IR, AETHER menghitung:</p>
+    <ul>
+      <li><b>waktu tiba dan jarak</b> suara langsung;</li>
+      <li><b>pantulan (reflections)</b>: gema yang menonjol, beserta delay dan levelnya (tampilan <b>ETC</b> menunjukkannya);</li>
+      <li><b>RT60</b> beserta kerabatnya <b>EDT</b>, <b>T20</b>, <b>T30</b>: berapa lama ruangan butuh untuk menjadi sunyi. Nilai
+        yang panjang membuat ucapan kabur;</li>
+      <li><b>C50</b> dan <b>C80</b> (kejelasan): seberapa banyak suara awal dibanding suara akhir;</li>
+      <li><b>STI</b> (Speech Transmission Index, 0 – 1): seberapa baik ucapan akan dipahami. Di atas 0,6 sudah baik.</li>
+    </ul>
   </div>
 </section>
 
-<!-- ============================================================== TUTORIALS -->
+<!-- ================================================================== PAGES -->
+<section id="p-devices">
+  <h2>Audio Devices</h2>
+  <p lang="en">Lists every audio device Windows reports. Open the ones you need here. The list refreshes by itself when a
+    device is plugged in or removed, and the header shows when and why it was last updated.</p>
+  <p lang="id">Menampilkan semua audio device yang dilaporkan Windows. Buka device yang dibutuhkan di sini. Daftar diperbarui
+    sendiri saat device dicolok atau dicabut, dan bagian atasnya menunjukkan kapan dan kenapa terakhir diperbarui.</p>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Open input</span> / <span class="ui">Close input</span></td><td class="wrap">Starts or stops recording from the device. Its channels then appear in every page's input lists.</td></tr>
+    <tr><td><span class="ui">Open output</span></td><td class="wrap">Makes the device available to the Signal Generator. Opening an output never starts sound.</td></tr>
+    <tr><td><span class="ui">exclusive</span></td><td class="wrap">WASAPI exclusive mode: AETHER takes the device for itself, with lower latency and bit-exact audio. Other apps can't use it meanwhile.</td></tr>
+    <tr><td><span class="ui">allow OS resampling</span></td><td class="wrap">Lets Windows convert the sample rate if the device runs at a different one. Avoid it for measurements when possible.</td></tr>
+    <tr><td><span class="ui">Session sample rate</span></td><td class="wrap">Set by the first device you open; every other device must match.</td></tr>
+    <tr><td><span class="ui">Input channels</span></td><td class="wrap">Live meters per channel. <b>LOST</b> means the device disappeared. <span class="ui">Reset clip</span> clears the clip indicators.</td></tr>
+    <tr><td><span class="ui">Open streams</span></td><td class="wrap">Each running stream with its state. <b>glitches</b> are audio dropouts; they should stay at 0.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Open input</span> / <span class="ui">Close input</span></td><td class="wrap">Mulai atau berhenti merekam dari device. Channel-nya lalu muncul di daftar input setiap halaman.</td></tr>
+    <tr><td><span class="ui">Open output</span></td><td class="wrap">Membuat device bisa dipakai Signal Generator. Membuka output tidak pernah memulai suara.</td></tr>
+    <tr><td><span class="ui">exclusive</span></td><td class="wrap">Mode WASAPI exclusive: AETHER memakai device sendirian, dengan latency lebih rendah dan audio bit-exact. Aplikasi lain tidak bisa memakainya selama itu.</td></tr>
+    <tr><td><span class="ui">allow OS resampling</span></td><td class="wrap">Membolehkan Windows mengubah sample rate kalau device berjalan di rate lain. Sebisa mungkin hindari untuk pengukuran.</td></tr>
+    <tr><td><span class="ui">Session sample rate</span></td><td class="wrap">Ditentukan oleh device pertama yang dibuka; semua device lain harus sama.</td></tr>
+    <tr><td><span class="ui">Input channels</span></td><td class="wrap">Meter langsung per channel. <b>LOST</b> berarti device-nya hilang. <span class="ui">Reset clip</span> menghapus indikator clip.</td></tr>
+    <tr><td><span class="ui">Open streams</span></td><td class="wrap">Setiap stream yang berjalan beserta statusnya. <b>glitches</b> adalah putusnya audio; seharusnya tetap 0.</td></tr>
+  </table>
+</section>
+
+<section id="p-cal">
+  <h2>Calibration</h2>
+  <p lang="en">Turns dBFS into dB SPL for one input. See <a href="#t2">tutorial 2</a> for the full procedure.</p>
+  <p lang="id">Mengubah dBFS menjadi dB SPL untuk satu input. Prosedur lengkapnya ada di <a href="#t2">tutorial 2</a>.</p>
+  <table lang="en">
+    <tr><th>Section</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Input</span></td><td class="wrap">The channel to calibrate, plus the <span class="ui">Microphone</span> model, <span class="ui">Serial</span>, <span class="ui">Input gain (dB)</span> and <span class="ui">Notes</span>, kept in the history and reports.</td></tr>
+    <tr><td><span class="ui">Acoustic calibrator</span></td><td class="wrap">Enter the calibrator's level in <span class="ui">dB SPL at</span>, press <span class="ui">Measure (3 s)</span>, then <span class="ui">Apply calibration</span>. AETHER also checks that the tone's frequency is right.</td></tr>
+    <tr><td><span class="ui">Sensitivity or manual offset</span></td><td class="wrap">Without a calibrator: the mic's <span class="ui">Sensitivity mV/Pa</span> and the <span class="ui">Interface full scale dBu</span>, or a <span class="ui">Manual offset dB</span>. Less exact.</td></tr>
+    <tr><td><span class="ui">Verification</span></td><td class="wrap"><span class="ui">Verify now</span> measures the calibrator again and checks the result against a <span class="ui">Tolerance ±</span>.</td></tr>
+    <tr><td><span class="ui">Calibration history</span></td><td class="wrap">Every calibration and verification with its date: your evidence of a sound measurement chain.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Bagian</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Input</span></td><td class="wrap">Channel yang dikalibrasi, plus model <span class="ui">Microphone</span>, <span class="ui">Serial</span>, <span class="ui">Input gain (dB)</span> dan <span class="ui">Notes</span>, disimpan di riwayat dan laporan.</td></tr>
+    <tr><td><span class="ui">Acoustic calibrator</span></td><td class="wrap">Isi level calibrator di <span class="ui">dB SPL at</span>, tekan <span class="ui">Measure (3 s)</span>, lalu <span class="ui">Apply calibration</span>. AETHER juga mengecek apakah frekuensi nadanya benar.</td></tr>
+    <tr><td><span class="ui">Sensitivity or manual offset</span></td><td class="wrap">Tanpa calibrator: <span class="ui">Sensitivity mV/Pa</span> mic dan <span class="ui">Interface full scale dBu</span>, atau <span class="ui">Manual offset dB</span>. Kurang tepat.</td></tr>
+    <tr><td><span class="ui">Verification</span></td><td class="wrap"><span class="ui">Verify now</span> mengukur calibrator lagi dan membandingkan hasilnya dengan <span class="ui">Tolerance ±</span>.</td></tr>
+    <tr><td><span class="ui">Calibration history</span></td><td class="wrap">Setiap kalibrasi dan verifikasi beserta tanggalnya: bukti bahwa rangkaian ukurmu benar.</td></tr>
+  </table>
+</section>
+
+<section id="p-rta">
+  <h2>RTA &amp; Spectrograph</h2>
+  <p lang="en">The <b>RTA</b> (real-time analyser) shows the spectrum: how much energy each frequency has right now. The
+    <b>Spectrograph</b> page shows the same spectrum as a picture over time, with level as colour.</p>
+  <p lang="id"><b>RTA</b> (real-time analyser) menampilkan spektrum: seberapa besar energi tiap frekuensi saat ini. Halaman
+    <b>Spectrograph</b> menampilkan spektrum yang sama sebagai gambar terhadap waktu, dengan level sebagai warna.</p>
+  <figure><img src="../images/rta.jpg" alt="RTA page"><figcaption><span lang="en">RTA: engines and settings on the left, the spectrum on the right.</span><span lang="id">RTA: engine dan setelan di kiri, spektrum di kanan.</span></figcaption></figure>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Spectrum engines</span></td><td class="wrap">Choose an input and press <span class="ui">Add</span>. Each engine has a colour, a show/hide box, pause and remove.</td></tr>
+    <tr><td><span class="ui">FFT size</span>, <span class="ui">Window</span>, <span class="ui">Overlap</span></td><td class="wrap">Detail versus speed; see <a href="#fft">FFT size</a>. Start with 16384, Hann, 50 %.</td></tr>
+    <tr><td><span class="ui">Averaging</span></td><td class="wrap">None, FIFO, Exponential or Infinite, with a time in seconds (<span class="ui">by time</span>). Exponential, 1 s is a good start.</td></tr>
+    <tr><td><span class="ui">Weighting</span></td><td class="wrap"><b>Z</b> = none, <b>A</b> = like human hearing at moderate levels (less bass), <b>C</b> = flatter, for loud levels.</td></tr>
+    <tr><td><span class="ui">Banding</span></td><td class="wrap"><span class="ui">Narrowband</span> shows every FFT line; <span class="ui">1/3 octave</span> and others show bars per band, like a classic analyser.</td></tr>
+    <tr><td><span class="ui">Peak hold</span></td><td class="wrap">Keeps the highest level reached. Set a decay in dB per second, or 0 to hold forever. <span class="ui">Clear</span> resets it.</td></tr>
+    <tr><td><span class="ui">harmonic analysis</span></td><td class="wrap">For tone checks: THD (distortion), THD+N (distortion plus noise), the fundamental frequency, and the <b>tone</b> level, which stays exact wherever the tone falls between FFT lines.</td></tr>
+    <tr><td><span class="ui">Readout</span></td><td class="wrap">LZ, LA, LC: the broadband level with Z, A or C weighting. Below them: the FFT size, line spacing (Δf), <b>window</b> length and number of frames averaged.</td></tr>
+    <tr><td><span class="ui">Ring-out</span></td><td class="wrap"><span class="ui">find feedback peaks</span> lists narrow peaks that stand out; see <a href="#t6">tutorial 6</a>.</td></tr>
+    <tr><td><span class="ui">Capture</span>, <span class="ui">Reset avg</span></td><td class="wrap">Keep the curve as a trace; restart the averaging.</td></tr>
+    <tr><td><span class="ui">Spectrograph</span> panel</td><td class="wrap"><span class="ui">Palette</span>, <span class="ui">Top (dB)</span> and <span class="ui">Range (dB)</span> set the colours; <span class="ui">History rows</span> sets how far back it shows; <span class="ui">Pause</span> freezes it.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Spectrum engines</span></td><td class="wrap">Pilih input lalu tekan <span class="ui">Add</span>. Tiap engine punya warna, kotak tampil/sembunyi, pause dan hapus.</td></tr>
+    <tr><td><span class="ui">FFT size</span>, <span class="ui">Window</span>, <span class="ui">Overlap</span></td><td class="wrap">Detail lawan kecepatan; lihat <a href="#fft">ukuran FFT</a>. Mulai dengan 16384, Hann, 50 %.</td></tr>
+    <tr><td><span class="ui">Averaging</span></td><td class="wrap">None, FIFO, Exponential atau Infinite, dengan waktu dalam detik (<span class="ui">by time</span>). Exponential 1 s adalah awal yang baik.</td></tr>
+    <tr><td><span class="ui">Weighting</span></td><td class="wrap"><b>Z</b> = tanpa bobot, <b>A</b> = seperti pendengaran manusia di level sedang (bass berkurang), <b>C</b> = lebih datar, untuk level keras.</td></tr>
+    <tr><td><span class="ui">Banding</span></td><td class="wrap"><span class="ui">Narrowband</span> menampilkan setiap garis FFT; <span class="ui">1/3 octave</span> dan lainnya menampilkan batang per band, seperti analyzer klasik.</td></tr>
+    <tr><td><span class="ui">Peak hold</span></td><td class="wrap">Menahan level tertinggi yang tercapai. Atur penurunan dalam dB per detik, atau 0 untuk menahan selamanya. <span class="ui">Clear</span> mengulangnya.</td></tr>
+    <tr><td><span class="ui">harmonic analysis</span></td><td class="wrap">Untuk cek nada: THD (distorsi), THD+N (distorsi plus noise), frekuensi dasar, dan level <b>tone</b> yang tetap tepat di mana pun nadanya jatuh di antara garis FFT.</td></tr>
+    <tr><td><span class="ui">Readout</span></td><td class="wrap">LZ, LA, LC: level total dengan bobot Z, A atau C. Di bawahnya: ukuran FFT, jarak garis (Δf), panjang <b>window</b> dan jumlah frame yang dirata-rata.</td></tr>
+    <tr><td><span class="ui">Ring-out</span></td><td class="wrap"><span class="ui">find feedback peaks</span> menampilkan puncak sempit yang menonjol; lihat <a href="#t6">tutorial 6</a>.</td></tr>
+    <tr><td><span class="ui">Capture</span>, <span class="ui">Reset avg</span></td><td class="wrap">Simpan kurva sebagai trace; ulangi averaging dari awal.</td></tr>
+    <tr><td>Panel <span class="ui">Spectrograph</span></td><td class="wrap"><span class="ui">Palette</span>, <span class="ui">Top (dB)</span> dan <span class="ui">Range (dB)</span> mengatur warna; <span class="ui">History rows</span> mengatur seberapa jauh ke belakang; <span class="ui">Pause</span> membekukannya.</td></tr>
+  </table>
+</section>
+
+<section id="p-tf">
+  <h2>Transfer Function</h2>
+  <p lang="en">Compares a reference with a measurement mic; see <a href="#tf">the transfer function</a> and tutorials 3 – 5.</p>
+  <p lang="id">Membandingkan reference dengan mic ukur; lihat <a href="#tf">transfer function</a> dan tutorial 3 – 5.</p>
+  <figure><img src="../images/tf.jpg" alt="Transfer function page"><figcaption><span lang="en">Magnitude, phase, coherence and the live impulse response.</span><span lang="id">Magnitude, phase, coherence dan live impulse response.</span></figcaption></figure>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Reference</span>, <span class="ui">Measurement</span>, <span class="ui">Add engine</span></td><td class="wrap">Choose the two inputs and start an engine. <span class="ui">Generator (reference)</span> is the generator's own signal.</td></tr>
+    <tr><td><span class="ui">Live average</span></td><td class="wrap">Averages several running engines (several mics) into one curve, for an overview of an area. Types: Polar (dB), Complex, Power, Linear, Coherence-weighted.</td></tr>
+    <tr><td><span class="ui">Preset…</span></td><td class="wrap">One click sets FFT, smoothing, averaging and the delay-finder band for a job (Mains, Subwoofer, Front fill, Delay tower, Room LF, Quick look). <span class="ui">Save</span> stores your own.</td></tr>
+    <tr><td><span class="ui">FFT</span></td><td class="wrap"><span class="ui">MTW (multi-time-window)</span>, recommended, or a fixed size.</td></tr>
+    <tr><td><span class="ui">Avg type</span></td><td class="wrap"><span class="ui">Complex</span> (vector) averaging rejects noise best; <span class="ui">Polar</span> is steadier in windy or moving conditions.</td></tr>
+    <tr><td><span class="ui">Smoothing</span></td><td class="wrap">1/24 oct for detail, 1/6 – 1/3 oct to see the trend.</td></tr>
+    <tr><td><span class="ui">Polarity</span> <span class="ui">invert</span></td><td class="wrap">Flips the measurement, for a mic or cable that is wired inverted.</td></tr>
+    <tr><td><span class="ui">Phase view</span> <span class="ui">unwrapped</span></td><td class="wrap">Continuous phase instead of jumps; see <a href="#phase">phase</a>.</td></tr>
+    <tr><td><span class="ui">Coherence blank</span></td><td class="wrap">Hides points below the chosen coherence.</td></tr>
+    <tr><td><span class="ui">Signal gate</span></td><td class="wrap">Pauses averaging when an input falls below −90 dBFS (a pulled cable, a muted channel), so silence never spoils the average.</td></tr>
+    <tr><td><span class="ui">Delay</span> panel</td><td class="wrap"><span class="ui">Find delay</span> (<kbd>F</kbd>), ±1/0.1/0.01 ms buttons, <span class="ui">Track</span> (keeps finding the delay, e.g. for a moving or wind-affected path), and the search band: Full range, Subwoofer, Long throw or Custom. A found <b>POLARITY INVERTED</b> is reported.</td></tr>
+    <tr><td><span class="ui">Captured traces</span></td><td class="wrap">Your captures, with show/hide. <span class="ui">common time base</span> lets traces captured with different delays be compared fairly.</td></tr>
+    <tr><td><span class="ui">Align two sources</span></td><td class="wrap">The alignment calculator: see <a href="#t4">tutorial 4</a>.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Reference</span>, <span class="ui">Measurement</span>, <span class="ui">Add engine</span></td><td class="wrap">Pilih dua input lalu mulai engine. <span class="ui">Generator (reference)</span> adalah sinyal generator itu sendiri.</td></tr>
+    <tr><td><span class="ui">Live average</span></td><td class="wrap">Merata-ratakan beberapa engine yang berjalan (beberapa mic) menjadi satu kurva, untuk gambaran satu area. Jenis: Polar (dB), Complex, Power, Linear, Coherence-weighted.</td></tr>
+    <tr><td><span class="ui">Preset…</span></td><td class="wrap">Sekali klik mengatur FFT, smoothing, averaging dan band pencarian delay untuk satu pekerjaan (Mains, Subwoofer, Front fill, Delay tower, Room LF, Quick look). <span class="ui">Save</span> menyimpan preset milikmu.</td></tr>
+    <tr><td><span class="ui">FFT</span></td><td class="wrap"><span class="ui">MTW (multi-time-window)</span>, disarankan, atau ukuran tetap.</td></tr>
+    <tr><td><span class="ui">Avg type</span></td><td class="wrap">Averaging <span class="ui">Complex</span> (vektor) paling baik menolak noise; <span class="ui">Polar</span> lebih stabil saat berangin atau kondisi berubah-ubah.</td></tr>
+    <tr><td><span class="ui">Smoothing</span></td><td class="wrap">1/24 oct untuk detail, 1/6 – 1/3 oct untuk melihat tren.</td></tr>
+    <tr><td><span class="ui">Polarity</span> <span class="ui">invert</span></td><td class="wrap">Membalik measurement, untuk mic atau kabel yang terpasang terbalik.</td></tr>
+    <tr><td><span class="ui">Phase view</span> <span class="ui">unwrapped</span></td><td class="wrap">Phase bersambung tanpa lompatan; lihat <a href="#phase">phase</a>.</td></tr>
+    <tr><td><span class="ui">Coherence blank</span></td><td class="wrap">Menyembunyikan titik di bawah coherence yang dipilih.</td></tr>
+    <tr><td><span class="ui">Signal gate</span></td><td class="wrap">Menghentikan averaging saat input turun di bawah −90 dBFS (kabel tercabut, channel di-mute), supaya hening tidak merusak rata-rata.</td></tr>
+    <tr><td>Panel <span class="ui">Delay</span></td><td class="wrap"><span class="ui">Find delay</span> (<kbd>F</kbd>), tombol ±1/0.1/0.01 ms, <span class="ui">Track</span> (terus mencari delay, misalnya untuk jalur yang berubah karena angin), dan band pencarian: Full range, Subwoofer, Long throw atau Custom. Kalau ditemukan <b>POLARITY INVERTED</b>, akan dilaporkan.</td></tr>
+    <tr><td><span class="ui">Captured traces</span></td><td class="wrap">Hasil capture-mu, dengan tampil/sembunyi. <span class="ui">common time base</span> membuat trace yang di-capture dengan delay berbeda tetap bisa dibandingkan dengan adil.</td></tr>
+    <tr><td><span class="ui">Align two sources</span></td><td class="wrap">Kalkulator alignment: lihat <a href="#t4">tutorial 4</a>.</td></tr>
+  </table>
+</section>
+
+<section id="p-ir">
+  <h2>Impulse Response</h2>
+  <p lang="en">Measures and analyses impulse responses; see <a href="#irconcept">impulse response</a> and <a href="#t9">tutorial 9</a>.</p>
+  <p lang="id">Mengukur dan menganalisis impulse response; lihat <a href="#irconcept">impulse response</a> dan <a href="#t9">tutorial 9</a>.</p>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Method</span></td><td class="wrap"><span class="ui">Dual-channel (any signal)</span>: any signal against a reference, even music. <span class="ui">Log sweep (single channel)</span>: a rising tone, which gives the cleanest result in a quiet room. <span class="ui">Periodic noise (internal ref)</span>: repeating noise from the generator.</td></tr>
+    <tr><td><span class="ui">Length</span>, <span class="ui">Averages</span></td><td class="wrap">Length must be longer than the room's reverberation: 32768 for small rooms, 131072 or more for halls. More averages lower the noise.</td></tr>
+    <tr><td><span class="ui">Output</span>, <span class="ui">Level dBFS</span>, <span class="ui">Sweep s</span>, <span class="ui">Tail s</span></td><td class="wrap">For the sweep and noise methods: where and how loud to play, the sweep length, and the silence afterwards to catch the decay.</td></tr>
+    <tr><td><span class="ui">Bands</span>, <span class="ui">Early/late ms</span>, <span class="ui">Reflections ≥ dB</span></td><td class="wrap">Octave or third-octave analysis; the split used for clarity (C80 uses 80 ms); the level from which reflections are listed.</td></tr>
+    <tr><td><span class="ui">Speech LA (dB)</span>, <span class="ui">Noise 125…8k</span></td><td class="wrap">Speech level and background noise per octave for a realistic STI. Then press <span class="ui">Apply STI conditions</span>.</td></tr>
+    <tr><td>Tabs</td><td class="wrap"><span class="ui">Linear IR</span>, <span class="ui">Log IR</span>, <span class="ui">ETC</span> (reflections in red), <span class="ui">Schroeder</span> (decay curves), <span class="ui">Frequency</span>, <span class="ui">Spectrogram</span>, <span class="ui">Histogram</span>, <span class="ui">All bands</span> (the table of results).</td></tr>
+    <tr><td><span class="ui">Files and traces</span></td><td class="wrap">Import or export WAV, save as a trace, export the results table.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Method</span></td><td class="wrap"><span class="ui">Dual-channel (any signal)</span>: sinyal apa pun terhadap reference, bahkan musik. <span class="ui">Log sweep (single channel)</span>: nada yang naik, memberi hasil paling bersih di ruangan sunyi. <span class="ui">Periodic noise (internal ref)</span>: noise berulang dari generator.</td></tr>
+    <tr><td><span class="ui">Length</span>, <span class="ui">Averages</span></td><td class="wrap">Panjang harus lebih lama dari dengung ruangan: 32768 untuk ruang kecil, 131072 atau lebih untuk aula. Average lebih banyak menurunkan noise.</td></tr>
+    <tr><td><span class="ui">Output</span>, <span class="ui">Level dBFS</span>, <span class="ui">Sweep s</span>, <span class="ui">Tail s</span></td><td class="wrap">Untuk metode sweep dan noise: ke mana dan seberapa keras diputar, panjang sweep, dan hening sesudahnya untuk menangkap peluruhan.</td></tr>
+    <tr><td><span class="ui">Bands</span>, <span class="ui">Early/late ms</span>, <span class="ui">Reflections ≥ dB</span></td><td class="wrap">Analisis per oktaf atau per sepertiga oktaf; batas yang dipakai untuk kejelasan (C80 memakai 80 ms); level mulai dari mana pantulan dicantumkan.</td></tr>
+    <tr><td><span class="ui">Speech LA (dB)</span>, <span class="ui">Noise 125…8k</span></td><td class="wrap">Level ucapan dan noise latar per oktaf untuk STI yang realistis. Lalu tekan <span class="ui">Apply STI conditions</span>.</td></tr>
+    <tr><td>Tab</td><td class="wrap"><span class="ui">Linear IR</span>, <span class="ui">Log IR</span>, <span class="ui">ETC</span> (pantulan berwarna merah), <span class="ui">Schroeder</span> (kurva peluruhan), <span class="ui">Frequency</span>, <span class="ui">Spectrogram</span>, <span class="ui">Histogram</span>, <span class="ui">All bands</span> (tabel hasil).</td></tr>
+    <tr><td><span class="ui">Files and traces</span></td><td class="wrap">Impor atau ekspor WAV, simpan sebagai trace, ekspor tabel hasil.</td></tr>
+  </table>
+</section>
+
+<section id="p-spl">
+  <h2>SPL Meters &amp; Logs</h2>
+  <p lang="en">Sound level meters, alarms and tamper-evident logs; see <a href="#t8">tutorial 8</a>.</p>
+  <p lang="id">Sound level meter, alarm dan log yang anti-manipulasi; lihat <a href="#t8">tutorial 8</a>.</p>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Add meter</span></td><td class="wrap">A meter on one input. Each tile shows the main level, the calibration status ("cal: …"), and a traffic light: green, amber at the warning level, red at the alarm level.</td></tr>
+    <tr><td><span class="ui">Meter settings</span></td><td class="wrap"><span class="ui">Label</span>, <span class="ui">Leq window (s)</span>, <span class="ui">Threshold metric</span> (which level the lights follow), <span class="ui">Warning ≥</span>, <span class="ui">Alarm ≥</span>, <span class="ui">Log interval (s)</span>, <span class="ui">Octave bands</span>, and <span class="ui">Location compensation (dB)</span> with a note when the limit applies elsewhere (e.g. FOH → front row).</td></tr>
+    <tr><td><span class="ui">Grid columns</span>, <span class="ui">Float</span></td><td class="wrap">Layout of the tiles; Float opens a separate always-visible meter window.</td></tr>
+    <tr><td><span class="ui">Logging</span></td><td class="wrap">Name the log, then <span class="ui">Start</span> / <span class="ui">Stop</span>; add an <span class="ui">Event note</span> at any time.</td></tr>
+    <tr><td><span class="ui">Stored logs</span></td><td class="wrap"><span class="ui">View</span> opens a past log (summary, coverage, events, chart with gaps); <span class="ui">Verify</span> checks the hash chain; export <span class="ui">CSV</span>, <span class="ui">JSON</span> or <span class="ui">PDF</span>.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Add meter</span></td><td class="wrap">Meter pada satu input. Tiap kotak menampilkan level utama, status kalibrasi ("cal: …"), dan lampu: hijau, kuning di level peringatan, merah di level alarm.</td></tr>
+    <tr><td><span class="ui">Meter settings</span></td><td class="wrap"><span class="ui">Label</span>, <span class="ui">Leq window (s)</span>, <span class="ui">Threshold metric</span> (level yang diikuti lampu), <span class="ui">Warning ≥</span>, <span class="ui">Alarm ≥</span>, <span class="ui">Log interval (s)</span>, <span class="ui">Octave bands</span>, dan <span class="ui">Location compensation (dB)</span> dengan catatan kalau batasnya berlaku di tempat lain (mis. FOH → barisan depan).</td></tr>
+    <tr><td><span class="ui">Grid columns</span>, <span class="ui">Float</span></td><td class="wrap">Tata letak kotak meter; Float membuka jendela meter terpisah yang selalu terlihat.</td></tr>
+    <tr><td><span class="ui">Logging</span></td><td class="wrap">Beri nama log, lalu <span class="ui">Start</span> / <span class="ui">Stop</span>; tambahkan <span class="ui">Event note</span> kapan saja.</td></tr>
+    <tr><td><span class="ui">Stored logs</span></td><td class="wrap"><span class="ui">View</span> membuka log lama (ringkasan, cakupan, kejadian, grafik dengan celah); <span class="ui">Verify</span> memeriksa hash chain; ekspor <span class="ui">CSV</span>, <span class="ui">JSON</span> atau <span class="ui">PDF</span>.</td></tr>
+  </table>
+</section>
+
+<section id="p-gen">
+  <h2>Signal Generator</h2>
+  <p lang="en">Plays test signals into the system. It always starts <b>off</b>; see <a href="#safety">safety</a>.</p>
+  <p lang="id">Memutar sinyal uji ke sistem. Selalu mulai dalam keadaan <b>mati</b>; lihat <a href="#safety">keselamatan</a>.</p>
+  <table lang="en">
+    <tr><th>Control</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Output</span></td><td class="wrap">The output device, the channels with a trim per channel (<span class="ui">Out 1</span>, <span class="ui">Out 2</span> …), and the <span class="ui">Mode</span>: Mono (same signal everywhere), MultiMono (independent noise per channel), File (play WAV/AIFF files).</td></tr>
+    <tr><td><span class="ui">internal reference</span></td><td class="wrap">Makes the generated signal available as an input named <span class="ui">Generator (reference)</span>.</td></tr>
+    <tr><td><span class="ui">Line check</span></td><td class="wrap">Plays one output at a time; see <a href="#t7">tutorial 7</a>.</td></tr>
+    <tr><td><span class="ui">Signal</span></td><td class="wrap"><span class="ui">Type</span> (pink noise, white noise, sine, dual sine, sweeps, pseudo-random and others), frequency, slope, <span class="ui">Band limit</span>, <span class="ui">Fade in ms</span>. <b>Pink noise</b> has equal energy per octave, so it sounds even, and is the usual choice for measuring.</td></tr>
+    <tr><td><span class="ui">Presets</span></td><td class="wrap"><span class="ui">Recall</span> or <span class="ui">Store</span> signal set-ups; they are kept between sessions.</td></tr>
+    <tr><td><span class="ui">Generator</span></td><td class="wrap"><span class="ui">Enable output</span> (fades in) and <span class="ui">Disable</span>. The panel turns amber with <b>OUTPUT ACTIVE</b> while sound is playing.</td></tr>
+    <tr><td><span class="ui">Level</span></td><td class="wrap">The level in dBFS with step buttons (−6 … +6 dB). Steps over 10 dB ask for confirmation. The estimated and actual output peak are shown.</td></tr>
+    <tr><td><span class="ui">Safety</span></td><td class="wrap">The <span class="ui">Safety limit</span>: no level above it is accepted (−6 dBFS by default).</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Kontrol</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Output</span></td><td class="wrap">Output device, channel dengan trim per channel (<span class="ui">Out 1</span>, <span class="ui">Out 2</span> …), dan <span class="ui">Mode</span>: Mono (sinyal sama di semua channel), MultiMono (noise berbeda per channel), File (memutar file WAV/AIFF).</td></tr>
+    <tr><td><span class="ui">internal reference</span></td><td class="wrap">Membuat sinyal generator tersedia sebagai input bernama <span class="ui">Generator (reference)</span>.</td></tr>
+    <tr><td><span class="ui">Line check</span></td><td class="wrap">Memutar satu output secara bergiliran; lihat <a href="#t7">tutorial 7</a>.</td></tr>
+    <tr><td><span class="ui">Signal</span></td><td class="wrap"><span class="ui">Type</span> (pink noise, white noise, sinus, dual sine, sweep, pseudo-random dan lainnya), frekuensi, kemiringan, <span class="ui">Band limit</span>, <span class="ui">Fade in ms</span>. <b>Pink noise</b> punya energi sama per oktaf sehingga terdengar rata, dan biasa dipakai untuk mengukur.</td></tr>
+    <tr><td><span class="ui">Presets</span></td><td class="wrap"><span class="ui">Recall</span> atau <span class="ui">Store</span> setelan sinyal; tersimpan antar session.</td></tr>
+    <tr><td><span class="ui">Generator</span></td><td class="wrap"><span class="ui">Enable output</span> (fade-in) dan <span class="ui">Disable</span>. Panel berubah kuning dengan tulisan <b>OUTPUT ACTIVE</b> selama suara diputar.</td></tr>
+    <tr><td><span class="ui">Level</span></td><td class="wrap">Level dalam dBFS dengan tombol langkah (−6 … +6 dB). Kenaikan di atas 10 dB meminta konfirmasi. Puncak output perkiraan dan sebenarnya ditampilkan.</td></tr>
+    <tr><td><span class="ui">Safety</span></td><td class="wrap"><span class="ui">Safety limit</span>: level di atasnya tidak diterima (default −6 dBFS).</td></tr>
+  </table>
+</section>
+
+<section id="p-data">
+  <h2>Traces, Targets &amp; Library</h2>
+  <table lang="en">
+    <tr><th>Section</th><th>What it does</th></tr>
+    <tr><td><span class="ui">Traces</span></td><td class="wrap">Every capture. Import or export text files (CSV), <span class="ui">Duplicate</span>, <span class="ui">Delete</span>, folders, and <span class="ui">Average selected</span>: combine several positions into one curve (Power, Linear, Polar, Complex or Coherence-weighted).</td></tr>
+    <tr><td><span class="ui">Trace information</span></td><td class="wrap">Where and how a trace was made: settings, delay, notes, and quality warnings.</td></tr>
+    <tr><td><span class="ui">Target curves</span></td><td class="wrap">The response you want (Flat, a tilt, a house curve, or one made <span class="ui">From trace</span>), with an <span class="ui">offset</span> and a ± tolerance window. <span class="ui">Align to trace</span> moves the target to the trace's level; <span class="ui">Check tolerance</span> tells you how much of the trace is inside the window; <span class="ui">Suggest EQ</span>: see <a href="#t5">tutorial 5</a>.</td></tr>
+    <tr><td><span class="ui">Data library</span></td><td class="wrap">Search all saved sessions and traces.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Bagian</th><th>Fungsinya</th></tr>
+    <tr><td><span class="ui">Traces</span></td><td class="wrap">Semua hasil capture. Impor atau ekspor file teks (CSV), <span class="ui">Duplicate</span>, <span class="ui">Delete</span>, folder, dan <span class="ui">Average selected</span>: menggabungkan beberapa posisi menjadi satu kurva (Power, Linear, Polar, Complex atau Coherence-weighted).</td></tr>
+    <tr><td><span class="ui">Trace information</span></td><td class="wrap">Di mana dan bagaimana trace dibuat: setelan, delay, catatan, dan peringatan kualitas.</td></tr>
+    <tr><td><span class="ui">Target curves</span></td><td class="wrap">Respons yang diinginkan (Flat, tilt, house curve, atau dibuat <span class="ui">From trace</span>), dengan <span class="ui">offset</span> dan jendela toleransi ±. <span class="ui">Align to trace</span> menggeser target ke level trace; <span class="ui">Check tolerance</span> menunjukkan seberapa banyak trace yang masuk jendela; <span class="ui">Suggest EQ</span>: lihat <a href="#t5">tutorial 5</a>.</td></tr>
+    <tr><td><span class="ui">Data library</span></td><td class="wrap">Mencari semua session dan trace yang tersimpan.</td></tr>
+  </table>
+</section>
+
+<section id="p-other">
+  <h2>Remote &amp; API, Settings</h2>
+  <div lang="en">
+    <p><b>Remote &amp; API</b> starts a small web server. A phone or tablet on the same network can then show the SPL
+      meters in a browser, for example for the stage manager. <span class="ui">allow other devices on the LAN</span> opens
+      it to the network, and <span class="ui">require access token</span> adds a password-like token. Other programs can
+      read levels and logs through the REST API listed on the page. The API is read-only, but it does include an
+      emergency stop.</p>
+    <p><b>Settings:</b></p>
+    <ul>
+      <li><span class="ui">FFT backend</span>.</li>
+      <li><span class="ui">Air temperature °C</span>: sets the speed of sound, so that distances are right.</li>
+      <li><b>Automation and timers:</b> capture every N seconds, or start an SPL log later and run it for a set time.</li>
+      <li><span class="ui">Restore the last workspace on start</span>.</li>
+      <li>The <b>Event log</b> of everything that happened.</li>
+    </ul>
+  </div>
+  <div lang="id">
+    <p><b>Remote &amp; API</b> menjalankan web server kecil. HP atau tablet di jaringan yang sama lalu bisa menampilkan meter SPL di
+      browser, misalnya untuk stage manager. <span class="ui">allow other devices on the LAN</span> membukanya ke jaringan, dan
+      <span class="ui">require access token</span> menambahkan token seperti password. Program lain bisa membaca level dan log
+      lewat REST API yang tercantum di halaman itu. API-nya hanya-baca, tapi menyediakan emergency stop.</p>
+    <p><b>Settings:</b></p>
+    <ul>
+      <li><span class="ui">FFT backend</span>.</li>
+      <li><span class="ui">Air temperature °C</span>: menentukan kecepatan suara, supaya jarak yang dihitung benar.</li>
+      <li><b>Automation and timers:</b> capture tiap N detik, atau memulai log SPL nanti dan menjalankannya selama waktu tertentu.</li>
+      <li><span class="ui">Restore the last workspace on start</span>.</li>
+      <li><b>Event log</b> berisi semua yang terjadi.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== TUTORIALS -->
 <section id="t1">
   <h2>1 · <span lang="en">First look with the RTA</span><span lang="id">Melihat spektrum dengan RTA</span></h2>
-  <p class="goal" lang="en">Goal: see the spectrum of a mic or line signal and read its level.</p>
-  <p class="goal" lang="id">Tujuan: melihat spektrum sinyal mic atau line dan membaca levelnya.</p>
-  <figure><img src="../images/rta.jpg" alt="RTA page"><figcaption><span lang="en">RTA page: engine list and settings on the left, spectrum on the right.</span><span lang="id">Halaman RTA: daftar engine dan setelan di kiri, spektrum di kanan.</span></figcaption></figure>
+  <p class="meta" lang="en">Goal: see which frequencies a signal contains and how loud it is. Time: 5 minutes.
+    You need: a mic or line input.</p>
+  <p class="meta" lang="id">Tujuan: melihat frekuensi apa saja yang ada di sebuah sinyal dan seberapa kerasnya. Waktu: 5 menit.
+    Yang dibutuhkan: mic atau input line.</p>
   <div lang="en"><ol class="steps">
-    <li>Open the input on <b>Audio Devices</b>, then go to <b>RTA</b>.</li>
-    <li>Pick the input channel at the top and press <span class="ui">Add</span>.</li>
-    <li>Start with <b>FFT 16384</b>, <b>Hann</b>, <b>Exponential 1 s</b>. Choose <b>1/3 octave</b> banding for an overview, or
-      narrowband for exact frequencies.</li>
-    <li>Read LZ/LA/LC in the readout. They are in dB SPL once the input is calibrated, otherwise in dBFS.</li>
-    <li>Use the <span class="ui">Spectrograph</span> page to see how the spectrum changes over time, for example to spot
-      feedback building up or a noise that comes and goes.</li>
+    <li>On <b>Audio Devices</b> press <span class="ui">Open input</span> on your interface.</li>
+    <li>Go to <b>RTA</b>, choose the input at the top of <span class="ui">Spectrum engines</span> and press <span class="ui">Add</span>.</li>
+    <li>Use <span class="ui">FFT size</span> 16384, <span class="ui">Window</span> Hann, <span class="ui">Averaging</span>
+      Exponential 1 s, and <span class="ui">Banding</span> 1/3 octave for a first overview.</li>
+    <li>Speak or play music. Watch the bars move: low frequencies on the left, high on the right.</li>
+    <li>Read the overall level in the <span class="ui">Readout</span> (LZ, LA, LC). It is in dBFS until you calibrate.</li>
+    <li>Switch <span class="ui">Banding</span> to Narrowband to see exact frequencies, for example to find the pitch of a hum.</li>
+    <li>Open the <b>Spectrograph</b> page to watch the spectrum over time.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Buka input di <b>Audio Devices</b>, lalu masuk ke <b>RTA</b>.</li>
-    <li>Pilih channel input di bagian atas dan tekan <span class="ui">Add</span>.</li>
-    <li>Mulai dengan <b>FFT 16384</b>, <b>Hann</b>, <b>Exponential 1 s</b>. Pilih banding <b>1/3 octave</b> untuk gambaran umum,
-      atau narrowband untuk frekuensi yang tepat.</li>
-    <li>Baca LZ/LA/LC di readout. Satuannya dB SPL kalau input sudah dikalibrasi, kalau belum dBFS.</li>
-    <li>Pakai halaman <span class="ui">Spectrograph</span> untuk melihat perubahan spektrum terhadap waktu, misalnya untuk
-      melihat feedback yang mulai muncul atau noise yang datang dan pergi.</li>
+    <li>Di <b>Audio Devices</b>, tekan <span class="ui">Open input</span> pada interface-mu.</li>
+    <li>Masuk ke <b>RTA</b>, pilih input di bagian atas <span class="ui">Spectrum engines</span> lalu tekan <span class="ui">Add</span>.</li>
+    <li>Pakai <span class="ui">FFT size</span> 16384, <span class="ui">Window</span> Hann, <span class="ui">Averaging</span> Exponential 1 s,
+      dan <span class="ui">Banding</span> 1/3 octave untuk gambaran pertama.</li>
+    <li>Bicara atau putar musik. Perhatikan batang-batangnya bergerak: frekuensi rendah di kiri, tinggi di kanan.</li>
+    <li>Baca level keseluruhan di <span class="ui">Readout</span> (LZ, LA, LC). Satuannya dBFS sampai kamu mengkalibrasi.</li>
+    <li>Ganti <span class="ui">Banding</span> ke Narrowband untuk melihat frekuensi yang tepat, misalnya untuk mencari nada dengung (hum).</li>
+    <li>Buka halaman <b>Spectrograph</b> untuk melihat spektrum terhadap waktu.</li>
   </ol></div>
-  <figure><img src="../images/spectrograph.jpg" alt="Spectrograph"><figcaption><span lang="en">Spectrograph: time runs downwards, colour is level.</span><span lang="id">Spectrograph: waktu berjalan ke bawah, warna menunjukkan level.</span></figcaption></figure>
-  <div class="tip" lang="en"><strong>Checking a tone</strong>Turn on <span class="ui">harmonic analysis</span>: the readout
-    shows THD, THD+N and the tone's level, which, unlike a single FFT line, does not depend on where the tone falls
-    between bins.</div>
-  <div class="tip" lang="id"><strong>Mengecek nada</strong>Nyalakan <span class="ui">harmonic analysis</span>: readout
-    menampilkan THD, THD+N dan level nada. Berbeda dengan satu garis FFT, level ini tidak tergantung posisi nada di antara bin.</div>
+  <figure><img src="../images/spectrograph.jpg" alt="Spectrograph"><figcaption><span lang="en">Spectrograph: time runs downwards, colour is level. Something that keeps ringing shows as a vertical stripe.</span><span lang="id">Spectrograph: waktu berjalan ke bawah, warna adalah level. Sesuatu yang terus berdengung tampil sebagai garis vertikal.</span></figcaption></figure>
+  <div class="box short" lang="en"><b>What you should see</b>With pink noise the bars are roughly level across the range. A
+    single tone shows as one sharp peak, and mains hum as peaks at 50 or 60 Hz and their multiples.</div>
+  <div class="box short" lang="id"><b>Yang seharusnya terlihat</b>Dengan pink noise, batang-batangnya kira-kira rata di seluruh rentang.
+    Satu nada tampil sebagai satu puncak tajam, dan dengung listrik sebagai puncak di 50 atau 60 Hz dan kelipatannya.</div>
+  <div class="box warn" lang="en"><b>Common mistakes</b>Input clipping: lower the preamp gain when the channel meter on Audio
+    Devices turns red. Also, judging the high frequencies with the A weighting, which cuts the bass, without noticing.</div>
+  <div class="box warn" lang="id"><b>Kesalahan umum</b>Input clipping: turunkan gain preamp kalau meter channel di Audio Devices
+    menjadi merah. Juga, menilai frekuensi tinggi dengan weighting A, yang memotong bass, tanpa sadar.</div>
 </section>
 
 <section id="t2">
   <h2>2 · <span lang="en">Calibrate for dB SPL</span><span lang="id">Kalibrasi ke dB SPL</span></h2>
-  <p class="goal" lang="en">Goal: make every meter on this input read true sound pressure.</p>
-  <p class="goal" lang="id">Tujuan: membuat semua meter pada input ini membaca tekanan suara yang sebenarnya.</p>
+  <p class="meta" lang="en">Goal: make every level on this input read true dB SPL. Time: 2 minutes. You need: an acoustic
+    calibrator that fits your mic.</p>
+  <p class="meta" lang="id">Tujuan: membuat semua level di input ini membaca dB SPL yang benar. Waktu: 2 menit. Yang dibutuhkan:
+    acoustic calibrator yang pas dengan mic-mu.</p>
   <div lang="en"><ol class="steps">
-    <li>Set the preamp gain you will use for the measurement. Don't change it afterwards.</li>
-    <li>On <b>Calibration</b>, choose the input and fill in the microphone model and serial (they go into the history and reports).</li>
-    <li>Fit the calibrator on the mic, switch it on, and enter its level under <span class="ui">dB SPL at</span> (often 94 or 114 dB at 1 kHz).</li>
-    <li>Press <span class="ui">Measure (3 s)</span>. AETHER checks the tone's frequency and level, then shows the offset.</li>
-    <li>Press <span class="ui">Apply calibration</span>. SPL meters now show dB SPL and "cal: calibrator · date".</li>
-    <li>At the end of the job, refit the calibrator and use <span class="ui">Verify now</span>. A drift outside the
-      tolerance means something changed during the job.</li>
+    <li>Set the preamp gain you will use, and don't touch it again during the job.</li>
+    <li>Go to <b>Calibration</b>, choose the input, and fill in <span class="ui">Microphone</span>, <span class="ui">Serial</span>
+      and <span class="ui">Input gain (dB)</span>. These go into the history and every report.</li>
+    <li>Push the calibrator fully onto the mic and switch it on.</li>
+    <li>Enter its level in <span class="ui">dB SPL at</span>, usually 94 or 114 as printed on the calibrator.</li>
+    <li>Press <span class="ui">Measure (3 s)</span> and keep still while it measures. AETHER shows the level, the tone's
+      frequency (should be 1 kHz) and the resulting offset.</li>
+    <li>Press <span class="ui">Apply calibration</span>.</li>
+    <li>At the end of the job, put the calibrator back on and press <span class="ui">Verify now</span>.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Atur gain preamp yang akan dipakai saat pengukuran. Jangan diubah lagi setelahnya.</li>
-    <li>Di halaman <b>Calibration</b>, pilih input dan isi model serta serial mic (masuk ke riwayat dan laporan).</li>
-    <li>Pasang calibrator di mic, nyalakan, lalu isi levelnya di <span class="ui">dB SPL at</span> (biasanya 94 atau 114 dB di 1 kHz).</li>
-    <li>Tekan <span class="ui">Measure (3 s)</span>. AETHER memeriksa frekuensi dan level nada, lalu menampilkan offset-nya.</li>
-    <li>Tekan <span class="ui">Apply calibration</span>. Meter SPL sekarang menampilkan dB SPL dan "cal: calibrator · tanggal".</li>
-    <li>Di akhir pekerjaan, pasang calibrator lagi dan pakai <span class="ui">Verify now</span>. Kalau bergeser melewati
-      toleransi, berarti ada yang berubah selama pekerjaan.</li>
+    <li>Atur gain preamp yang akan dipakai, dan jangan disentuh lagi selama pekerjaan.</li>
+    <li>Masuk ke <b>Calibration</b>, pilih input, lalu isi <span class="ui">Microphone</span>, <span class="ui">Serial</span> dan
+      <span class="ui">Input gain (dB)</span>. Data ini masuk ke riwayat dan setiap laporan.</li>
+    <li>Pasang calibrator sampai rapat di mic lalu nyalakan.</li>
+    <li>Isi levelnya di <span class="ui">dB SPL at</span>, biasanya 94 atau 114 sesuai yang tertulis di calibrator.</li>
+    <li>Tekan <span class="ui">Measure (3 s)</span> dan jangan bergerak selama pengukuran. AETHER menampilkan level, frekuensi nada
+      (seharusnya 1 kHz) dan offset hasilnya.</li>
+    <li>Tekan <span class="ui">Apply calibration</span>.</li>
+    <li>Di akhir pekerjaan, pasang calibrator lagi dan tekan <span class="ui">Verify now</span>.</li>
   </ol></div>
-  <p lang="en">No calibrator? You can enter the mic sensitivity (mV/Pa) and the interface's full scale in dBu. This is
-    less exact, because it relies on datasheets and the gain setting.</p>
-  <p lang="id">Tidak punya calibrator? Kamu bisa memasukkan sensitivitas mic (mV/Pa) dan full scale interface dalam dBu. Hasilnya
-    kurang tepat, karena bergantung pada datasheet dan setelan gain.</p>
+  <div class="box short" lang="en"><b>What you should see</b>SPL meters and the RTA show "dB SPL (calibrated input)" and "cal:
+    calibrator · date". The verification at the end should be within the tolerance, typically ±0.5 dB.</div>
+  <div class="box short" lang="id"><b>Yang seharusnya terlihat</b>Meter SPL dan RTA menampilkan "dB SPL (calibrated input)" dan "cal:
+    calibrator · tanggal". Verifikasi di akhir seharusnya masih di dalam toleransi, biasanya ±0,5 dB.</div>
+  <div class="box warn" lang="en"><b>Common mistakes</b>The calibrator not pushed fully on, which reads too low. Wind or a loud
+    room during calibration. Changing the gain afterwards. And a wrong tone frequency usually means the wrong adapter or
+    a faulty calibrator.</div>
+  <div class="box warn" lang="id"><b>Kesalahan umum</b>Calibrator tidak terpasang rapat, sehingga terbaca terlalu rendah. Ada angin atau
+    ruangan bising saat kalibrasi. Gain diubah sesudahnya. Dan frekuensi nada yang salah biasanya berarti adapter yang salah
+    atau calibrator yang rusak.</div>
 </section>
 
 <section id="t3">
-  <h2>3 · <span lang="en">Measure a system with the transfer function</span><span lang="id">Mengukur sistem dengan transfer function</span></h2>
-  <p class="goal" lang="en">Goal: see what the PA and room do to the signal at a listening position.</p>
-  <p class="goal" lang="id">Tujuan: melihat apa yang dilakukan PA dan ruangan terhadap sinyal di satu posisi dengar.</p>
-  <figure><img src="../images/tf.jpg" alt="Transfer function"><figcaption><span lang="en">Transfer function: magnitude, phase, coherence and the live impulse response.</span><span lang="id">Transfer function: magnitude, phase, coherence dan live impulse response.</span></figcaption></figure>
+  <h2>3 · <span lang="en">Measure a sound system</span><span lang="id">Mengukur sound system</span></h2>
+  <p class="meta" lang="en">Goal: see what the loudspeakers and room do to the sound in the audience area. Time: 15 – 30 minutes.
+    You need: a measurement mic, a reference (loop or internal), and the system ready to play.</p>
+  <p class="meta" lang="id">Tujuan: melihat apa yang dilakukan loudspeaker dan ruangan terhadap suara di area penonton. Waktu: 15 – 30
+    menit. Yang dibutuhkan: mic ukur, reference (loop atau internal), dan sistem yang siap berbunyi.</p>
   <div lang="en"><ol class="steps">
-    <li>Feed pink noise from the <b>Signal Generator</b> into the system, at a moderate level (see <a href="#safety">safety</a>).
-      With <span class="ui">internal reference</span> on, the generator's own signal is available as the reference.</li>
-    <li>On <b>Transfer Function</b>, choose the reference and the measurement mic, then press <span class="ui">Add engine</span>.</li>
-    <li>Pick a preset for the job (for example <i>Mains: MTW, 1/24 oct</i>).</li>
-    <li>Press <span class="ui">Find delay</span> (<kbd>F</kbd>). The found delay also gives the distance to the loudspeaker.</li>
-    <li>Read the magnitude where coherence is high. Capture (<kbd>Space</kbd>) at a few positions in the audience area,
-      not just one: a single position mostly shows that seat's reflections.</li>
-    <li>Use <span class="ui">Live average</span> or average captured traces to see the trend over the area. That trend is
-      what you should EQ.</li>
+    <li>On <b>Signal Generator</b> choose the output, <span class="ui">Type</span> pink noise and a low level
+      (−30 dBFS). Turn on <span class="ui">internal reference</span> if you have no loop cable. Press
+      <span class="ui">Enable output</span> and raise the level slowly until the noise is clearly above the room noise.</li>
+    <li>Put the mic on a stand at ear height in the audience area, pointing at the loudspeaker.</li>
+    <li>On <b>Transfer Function</b>, set <span class="ui">Reference</span> (the loop input or Generator (reference)) and
+      <span class="ui">Measurement</span> (the mic), then press <span class="ui">Add engine</span>.</li>
+    <li>In <span class="ui">Preset…</span> choose <i>Mains: MTW, 1/24 oct</i>.</li>
+    <li>Press <span class="ui">Find delay</span> (<kbd>F</kbd>). The delay and the distance appear, for example "found
+      23.4 ms · 8.0 m".</li>
+    <li>Read the magnitude where coherence is high. Press <kbd>Space</kbd> to capture.</li>
+    <li>Move the mic to 4 – 6 other places in the area: front, back, sides, between the seats. At each place press
+      <kbd>F</kbd>, wait a few seconds, then <kbd>Space</kbd>.</li>
+    <li>On <b>Traces, Targets &amp; Library</b>, select the captures and press <span class="ui">Average selected</span>.
+      The average is the system's trend over the area, and it is what you should EQ.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Kirim pink noise dari <b>Signal Generator</b> ke sistem dengan level sedang (lihat <a href="#safety">keselamatan</a>).
-      Dengan <span class="ui">internal reference</span> menyala, sinyal generator sendiri bisa dipakai sebagai reference.</li>
-    <li>Di <b>Transfer Function</b>, pilih reference dan mic ukur, lalu tekan <span class="ui">Add engine</span>.</li>
-    <li>Pilih preset sesuai pekerjaan (misalnya <i>Mains: MTW, 1/24 oct</i>).</li>
-    <li>Tekan <span class="ui">Find delay</span> (<kbd>F</kbd>). Delay yang ditemukan juga menunjukkan jarak ke loudspeaker.</li>
-    <li>Baca magnitude di bagian yang coherence-nya tinggi. Capture (<kbd>Space</kbd>) di beberapa posisi area penonton, jangan
-      hanya satu: satu posisi kebanyakan hanya menunjukkan pantulan di kursi itu.</li>
-    <li>Pakai <span class="ui">Live average</span> atau rata-ratakan trace yang sudah di-capture untuk melihat tren di seluruh
-      area. Tren itulah yang perlu di-EQ.</li>
+    <li>Di <b>Signal Generator</b> pilih output, <span class="ui">Type</span> pink noise dan level rendah (−30 dBFS). Nyalakan
+      <span class="ui">internal reference</span> kalau tidak ada kabel loop. Tekan <span class="ui">Enable output</span> dan naikkan
+      level perlahan sampai noise terdengar jelas di atas bising ruangan.</li>
+    <li>Pasang mic di stand setinggi telinga di area penonton, menghadap loudspeaker.</li>
+    <li>Di <b>Transfer Function</b>, atur <span class="ui">Reference</span> (input loop atau Generator (reference)) dan
+      <span class="ui">Measurement</span> (mic), lalu tekan <span class="ui">Add engine</span>.</li>
+    <li>Di <span class="ui">Preset…</span> pilih <i>Mains: MTW, 1/24 oct</i>.</li>
+    <li>Tekan <span class="ui">Find delay</span> (<kbd>F</kbd>). Delay dan jaraknya muncul, misalnya "found 23.4 ms · 8.0 m".</li>
+    <li>Baca magnitude di bagian yang coherence-nya tinggi. Tekan <kbd>Space</kbd> untuk capture.</li>
+    <li>Pindahkan mic ke 4 – 6 tempat lain di area itu: depan, belakang, samping, di antara kursi. Di setiap tempat tekan
+      <kbd>F</kbd>, tunggu beberapa detik, lalu <kbd>Space</kbd>.</li>
+    <li>Di <b>Traces, Targets &amp; Library</b>, pilih hasil capture lalu tekan <span class="ui">Average selected</span>. Rata-rata itu
+      adalah tren sistem di seluruh area, dan itulah yang sebaiknya di-EQ.</li>
   </ol></div>
+  <div class="box short" lang="en"><b>What you should see</b>Coherence mostly high (above 80 %) from about 100 Hz
+    upwards. The magnitude will show bumps and dips. The bumps that appear at every position are the system; the ones
+    that change from place to place are the room.</div>
+  <div class="box short" lang="id"><b>Yang seharusnya terlihat</b>Coherence sebagian besar tinggi (di atas 80 %) mulai sekitar 100 Hz ke atas.
+    Magnitude menunjukkan gundukan dan lekukan. Gundukan yang muncul di setiap posisi adalah sistemnya; yang berubah-ubah dari
+    tempat ke tempat adalah ruangannya.</div>
+  <div class="box warn" lang="en"><b>Common mistakes</b>
+    <ul>
+      <li>Measuring at a single seat.</li>
+      <li>The mic too close to a wall, the floor or the mixing desk.</li>
+      <li>Pink noise too quiet: coherence stays low.</li>
+      <li>Forgetting <kbd>F</kbd> after moving the mic.</li>
+    </ul></div>
+  <div class="box warn" lang="id"><b>Kesalahan umum</b>
+    <ul>
+      <li>Mengukur hanya di satu kursi.</li>
+      <li>Mic terlalu dekat dengan dinding, lantai atau meja mixer.</li>
+      <li>Pink noise terlalu pelan: coherence tetap rendah.</li>
+      <li>Lupa <kbd>F</kbd> setelah memindahkan mic.</li>
+    </ul></div>
 </section>
 
 <section id="t4">
   <h2>4 · <span lang="en">Align a subwoofer to the main</span><span lang="id">Alignment subwoofer ke main</span></h2>
-  <p class="goal" lang="en">Goal: find the delay and polarity that make sub and main add up through the crossover.</p>
-  <p class="goal" lang="id">Tujuan: mencari delay dan polaritas yang membuat sub dan main menjumlah dengan baik di area crossover.</p>
-  <figure><img src="../images/align.jpg" alt="Alignment"><figcaption><span lang="en">After alignment: main, sub (with its −8 ms offset) and the predicted sum.</span><span lang="id">Setelah alignment: main, sub (dengan offset −8 ms) dan prediksi jumlahnya.</span></figcaption></figure>
+  <p class="meta" lang="en">Goal: set the delay (and polarity) so sub and main add up through the crossover instead of
+    cancelling. Time: 15 minutes. You need: the transfer-function set-up from tutorial 3, and a way to mute sub and
+    main separately.</p>
+  <p class="meta" lang="id">Tujuan: mengatur delay (dan polaritas) supaya sub dan main saling menjumlah di area crossover, bukan saling
+    meniadakan. Waktu: 15 menit. Yang dibutuhkan: setelan transfer function dari tutorial 3, dan cara untuk me-mute sub dan main
+    secara terpisah.</p>
+  <figure><img src="../images/align.jpg" alt="Alignment"><figcaption><span lang="en">After alignment: main (blue), sub with its −8 ms offset (orange) and the predicted sum (white). The phases overlap through the crossover.</span><span lang="id">Setelah alignment: main (biru), sub dengan offset −8 ms (oranye) dan prediksi jumlahnya (putih). Phase keduanya berimpit di area crossover.</span></figcaption></figure>
   <div lang="en"><ol class="steps">
-    <li>Choose the <i>Subwoofer</i> preset. Put the mic where the alignment matters, usually the main listening area.</li>
-    <li>Mute the sub, measure the <b>main alone</b>, find the delay and capture.</li>
-    <li>Mute the main, measure the <b>sub alone</b> with the <b>same reference</b>, and capture. You may find the delay
-      again: AETHER compares the traces on a common time base.</li>
-    <li>In <span class="ui">Align two sources</span>, set A = main, B = sub, the job and the crossover frequency, then press
-      <span class="ui">Find alignment</span>. The status line gives the delay, the polarity and how close the sum comes to
-      a perfect in-phase sum. It also shows the next-best solution, about one period away.</li>
-    <li><span class="ui">Apply to B</span> draws the offset on the sub trace; <span class="ui">Predicted sum</span> shows
-      the expected result. In the phase view the two should overlap through the crossover.</li>
-    <li>Set the delay and polarity in the processor, unmute both and <b>measure the real sum</b>. The prediction is not a
-      measurement.</li>
+    <li>In <span class="ui">Preset…</span> choose <i>Subwoofer: 64K FFT, 1/12 oct</i>. Place the mic where the sub and main
+      should work together best, usually the centre of the audience.</li>
+    <li>Mute the sub. Measure the <b>main alone</b>: press <kbd>F</kbd>, then <kbd>Space</kbd>. Rename the capture "Main" in
+      <span class="ui">Captured traces</span> or on the Traces page.</li>
+    <li>Mute the main, unmute the sub. Measure the <b>sub alone</b>, with the <b>same reference</b> and the mic in the
+      <b>same place</b>, and capture it as "Sub". You may press <kbd>F</kbd> again: <span class="ui">common time base</span>
+      takes care of the different delays.</li>
+    <li>In <span class="ui">Align two sources</span>:
+      <ul>
+        <li><span class="ui">A (reference)</span> = Main and <span class="ui">B (to align)</span> = Sub;</li>
+        <li><span class="ui">Job</span> = <i>Subwoofer ↔ main</i> and <span class="ui">Crossover</span> = your crossover
+          frequency, for example 90 Hz;</li>
+        <li>keep <span class="ui">may be inverted</span> ticked.</li>
+      </ul></li>
+    <li>Press <span class="ui">Find alignment</span>. The status line answers, for example: "Delay Main by 8.00 ms …
+      Sum 100 % of an ideal in-phase sum … Next-best solution: −13.53 ms, inverted (93 %)".</li>
+    <li>Press <span class="ui">Apply to B</span> to see the offset on the trace, and <span class="ui">Predicted sum</span> to
+      see the expected result. Turn on <span class="ui">unwrapped</span> in the Phase view: through the crossover the two
+      curves should lie on top of each other. <span class="ui">Difference A/B</span> shows the phase difference directly;
+      it should be near 0°.</li>
+    <li>Enter the delay (and polarity, if inverted) in the processor. Unmute both and <b>measure them together</b>. The
+      real sum should match the prediction.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Pilih preset <i>Subwoofer</i>. Letakkan mic di posisi yang alignment-nya penting, biasanya area dengar utama.</li>
-    <li>Mute sub, ukur <b>main saja</b>, cari delay lalu capture.</li>
-    <li>Mute main, ukur <b>sub saja</b> dengan <b>reference yang sama</b>, lalu capture. Boleh mencari delay lagi: AETHER
-      membandingkan trace pada time base yang sama.</li>
-    <li>Di <span class="ui">Align two sources</span>, isi A = main, B = sub, jenis pekerjaan dan frekuensi crossover, lalu tekan
-      <span class="ui">Find alignment</span>. Baris status menampilkan delay, polaritas, dan seberapa dekat jumlahnya dengan
-      penjumlahan sefase yang sempurna. Solusi terbaik berikutnya, sekitar satu periode jauhnya, juga ditampilkan.</li>
-    <li><span class="ui">Apply to B</span> menggambar offset pada trace sub; <span class="ui">Predicted sum</span> menampilkan
-      hasil yang diharapkan. Di tampilan phase, keduanya seharusnya berimpit di area crossover.</li>
-    <li>Masukkan delay dan polaritas ke processor, unmute keduanya, lalu <b>ukur hasil jumlah yang sebenarnya</b>. Prediksi bukan
-      pengukuran.</li>
+    <li>Di <span class="ui">Preset…</span> pilih <i>Subwoofer: 64K FFT, 1/12 oct</i>. Letakkan mic di tempat sub dan main seharusnya
+      bekerja sama paling baik, biasanya di tengah penonton.</li>
+    <li>Mute sub. Ukur <b>main saja</b>: tekan <kbd>F</kbd>, lalu <kbd>Space</kbd>. Ganti nama hasil capture menjadi "Main" di
+      <span class="ui">Captured traces</span> atau di halaman Traces.</li>
+    <li>Mute main, unmute sub. Ukur <b>sub saja</b>, dengan <b>reference yang sama</b> dan mic di <b>tempat yang sama</b>, lalu capture
+      sebagai "Sub". Boleh menekan <kbd>F</kbd> lagi: <span class="ui">common time base</span> mengurus perbedaan delay-nya.</li>
+    <li>Di <span class="ui">Align two sources</span>:
+      <ul>
+        <li><span class="ui">A (reference)</span> = Main dan <span class="ui">B (to align)</span> = Sub;</li>
+        <li><span class="ui">Job</span> = <i>Subwoofer ↔ main</i> dan <span class="ui">Crossover</span> = frekuensi crossover-mu,
+          misalnya 90 Hz;</li>
+        <li>biarkan <span class="ui">may be inverted</span> tercentang.</li>
+      </ul></li>
+    <li>Tekan <span class="ui">Find alignment</span>. Baris status menjawab, misalnya: "Delay Main by 8.00 ms … Sum 100 % of an ideal
+      in-phase sum … Next-best solution: −13.53 ms, inverted (93 %)".</li>
+    <li>Tekan <span class="ui">Apply to B</span> untuk melihat offset-nya di trace, dan <span class="ui">Predicted sum</span> untuk melihat
+      hasil yang diharapkan. Nyalakan <span class="ui">unwrapped</span> di tampilan Phase: di area crossover kedua kurva seharusnya
+      saling menumpuk. <span class="ui">Difference A/B</span> menampilkan selisih phase-nya langsung; seharusnya mendekati 0°.</li>
+    <li>Masukkan delay (dan polaritas, kalau inverted) ke processor. Unmute keduanya lalu <b>ukur bersamaan</b>. Hasil jumlah yang
+      sebenarnya seharusnya cocok dengan prediksinya.</li>
   </ol></div>
-  <div class="note" lang="en"><strong>Why not align on the impulse peak?</strong>A subwoofer's impulse peak includes the
-    crossover filter's own delay (about 5 ms for LR4 at 90 Hz). Alignment by phase over the crossover band is what makes
-    the sum work.</div>
-  <div class="note" lang="id"><strong>Kenapa tidak align berdasarkan puncak impulse?</strong>Puncak impulse subwoofer sudah
-    termasuk delay dari filter crossover itu sendiri (sekitar 5 ms untuk LR4 di 90 Hz). Alignment berdasarkan phase di area
-    crossover-lah yang membuat penjumlahannya berhasil.</div>
+  <div class="box short" lang="en"><b>Reading the result</b>"Sum 100 %" means the two add up as well as physically possible over
+    the band. The <b>next-best solution</b> is the other common choice, roughly one period away. If its percentage is
+    close to the best one, both are valid and you can pick the one that needs less delay. "Delay Main" means the main
+    must be delayed, which is common when the subs are further back or on the ground.</div>
+  <div class="box short" lang="id"><b>Membaca hasilnya</b>"Sum 100 %" berarti keduanya menjumlah sebaik yang secara fisik mungkin di band itu.
+    <b>Next-best solution</b> adalah pilihan umum lainnya, kira-kira satu periode jauhnya. Kalau persentasenya dekat dengan yang
+    terbaik, keduanya sah dan kamu bisa memilih yang butuh delay lebih kecil. "Delay Main" berarti main yang harus di-delay,
+    yang umum terjadi kalau sub posisinya lebih belakang atau di lantai.</div>
+  <div class="box warn" lang="en"><b>Common mistakes</b>
+    <ul>
+      <li>Moving the mic between the two measurements.</li>
+      <li>Leaving the other source on.</li>
+      <li>Aligning on the impulse peak. A sub's peak includes its crossover filter's own delay (about 5 ms at 90 Hz), so
+        align by phase, as AETHER does.</li>
+    </ul></div>
+  <div class="box warn" lang="id"><b>Kesalahan umum</b>
+    <ul>
+      <li>Memindahkan mic di antara dua pengukuran.</li>
+      <li>Sumber yang lain lupa dimatikan.</li>
+      <li>Align berdasarkan puncak impulse. Puncak sub sudah termasuk delay dari filter crossover-nya sendiri (sekitar 5 ms di 90 Hz),
+        jadi align-lah berdasarkan phase, seperti yang dilakukan AETHER.</li>
+    </ul></div>
 </section>
 
 <section id="t5">
   <h2>5 · <span lang="en">EQ to a target curve</span><span lang="id">EQ ke target curve</span></h2>
-  <p class="goal" lang="en">Goal: turn a measured response into parametric EQ settings for the processor.</p>
-  <p class="goal" lang="id">Tujuan: mengubah respons terukur menjadi setelan EQ parametrik untuk processor.</p>
-  <figure><img src="../images/eq.jpg" alt="EQ suggestion"><figcaption><span lang="en">Blue: measured. Green: predicted after the suggested EQ. Dashed: target. The narrow notch at 450 Hz is left alone.</span><span lang="id">Biru: terukur. Hijau: prediksi setelah EQ yang disarankan. Putus-putus: target. Notch sempit di 450 Hz dibiarkan.</span></figcaption></figure>
-  <div lang="en"><ol class="steps">
-    <li>Capture an <b>averaged</b> response of the area (tutorial 3).</li>
-    <li>On <b>Traces, Targets &amp; Library</b>, select the trace, then a target (for example "Tilt −1 dB/octave", or your
-      own house curve).</li>
-    <li>Choose the number of bands and the maximum boost (3 dB is a good default), then press <span class="ui">Suggest EQ</span>.</li>
-    <li>Copy the bands (frequency, gain, Q) into the processor. A trace named "+ suggested EQ" shows the predicted result.</li>
-    <li>Measure again and fine-tune by ear.</li>
-  </ol></div>
-  <div lang="id"><ol class="steps">
-    <li>Capture respons area yang sudah <b>dirata-rata</b> (tutorial 3).</li>
-    <li>Di <b>Traces, Targets &amp; Library</b>, pilih trace, lalu pilih target (misalnya "Tilt −1 dB/octave" atau house curve
-      milikmu sendiri).</li>
-    <li>Tentukan jumlah band dan boost maksimum (3 dB adalah default yang baik), lalu tekan <span class="ui">Suggest EQ</span>.</li>
-    <li>Salin band-nya (frekuensi, gain, Q) ke processor. Trace bernama "+ suggested EQ" menunjukkan prediksi hasilnya.</li>
-    <li>Ukur lagi dan sempurnakan dengan telinga.</li>
-  </ol></div>
-  <div class="note" lang="en"><strong>Why some dips are left alone</strong>A narrow, deep dip is usually a cancellation:
-    a reflection (floor, wall) or a second source arriving out of phase. Boosting it only wastes amplifier headroom, and
-    the dip stays. AETHER lists such dips separately. Fix the cause instead: move the mic to check, change the position
-    or aim, or fix the alignment.</div>
-  <div class="note" lang="id"><strong>Kenapa sebagian dip dibiarkan</strong>Dip yang sempit dan dalam biasanya adalah
-    cancellation: pantulan (lantai, dinding) atau sumber kedua yang datang tidak sefase. Mem-boost-nya hanya membuang headroom
-    amplifier, dan dip-nya tetap ada. AETHER mencantumkan dip seperti itu secara terpisah. Perbaiki penyebabnya: pindahkan mic
-    untuk mengecek, ubah posisi atau arah speaker, atau perbaiki alignment-nya.</div>
+  <p class="meta" lang="en">Goal: turn a measured response into EQ settings you can type into the processor. Time: 10 minutes.
+    You need: an averaged capture of the area (tutorial 3).</p>
+  <p class="meta" lang="id">Tujuan: mengubah respons terukur menjadi setelan EQ yang bisa diketik ke processor. Waktu: 10 menit. Yang
+    dibutuhkan: capture area yang sudah dirata-rata (tutorial 3).</p>
+  <figure><img src="../images/eq.jpg" alt="EQ suggestion"><figcaption><span lang="en">Blue: measured. Green: predicted after the suggested EQ. Dashed: the target. The narrow dip at 450 Hz is left alone on purpose.</span><span lang="id">Biru: terukur. Hijau: prediksi setelah EQ yang disarankan. Putus-putus: target. Lekukan sempit di 450 Hz sengaja dibiarkan.</span></figcaption></figure>
+  <div lang="en">
+    <p>A <b>target curve</b> is the response you want to reach. A gently falling curve, for example "Tilt −1 dB/octave",
+      usually sounds natural in a room. A perfectly flat one tends to sound thin and bright.</p>
+    <p>A <b>parametric EQ band</b> (a "bell") has three settings:</p>
+    <ul>
+      <li><b>frequency</b>: its centre;</li>
+      <li><b>gain</b>: how much it boosts (+) or cuts (−);</li>
+      <li><b>Q</b>: how narrow it is. A higher Q is narrower; Q 1 is wide, Q 8 is narrow.</li>
+    </ul>
+  <ol class="steps">
+    <li>On <b>Traces, Targets &amp; Library</b>, click the averaged trace in <span class="ui">Traces</span>, then a target in
+      <span class="ui">Target curves</span>. Tick the target to show it.</li>
+    <li>Set <span class="ui">bands</span>, the most EQ bands you want to use (6 is plenty), and <span class="ui">max boost</span>
+      (3 dB).</li>
+    <li>Press <span class="ui">Suggest EQ</span>. You get, for example:
+      <br><code>160 Hz -6.0 dB Q 2.78 · 2797 Hz -3.9 dB Q 2.72 · 11889 Hz +3.0 dB Q 0.53</code>
+      <br>plus the deviation before and after, and any dips that were left alone.</li>
+    <li>A new trace "… + suggested EQ" shows the predicted result on the Transfer Function page.</li>
+    <li>Type the bands into the processor's parametric EQ. Measure again and adjust by ear.</li>
+  </ol>
+  </div>
+  <div lang="id">
+    <p><b>Target curve</b> adalah respons yang ingin dicapai. Kurva yang sedikit menurun, misalnya "Tilt −1 dB/octave", biasanya terdengar
+      natural di ruangan. Kurva yang benar-benar datar cenderung terdengar tipis dan terlalu terang.</p>
+    <p><b>Band EQ parametrik</b> (bentuk "bell") punya tiga setelan:</p>
+    <ul>
+      <li><b>frekuensi</b>: titik tengahnya;</li>
+      <li><b>gain</b>: seberapa besar menaikkan (+) atau memotong (−);</li>
+      <li><b>Q</b>: seberapa sempit. Q makin tinggi makin sempit; Q 1 lebar, Q 8 sempit.</li>
+    </ul>
+  <ol class="steps">
+    <li>Di <b>Traces, Targets &amp; Library</b>, klik trace rata-rata di <span class="ui">Traces</span>, lalu satu target di
+      <span class="ui">Target curves</span>. Centang target-nya supaya tampil.</li>
+    <li>Atur <span class="ui">bands</span>, jumlah maksimum band EQ yang mau dipakai (6 sudah cukup), dan <span class="ui">max boost</span>
+      (3 dB).</li>
+    <li>Tekan <span class="ui">Suggest EQ</span>. Hasilnya, misalnya:
+      <br><code>160 Hz -6.0 dB Q 2.78 · 2797 Hz -3.9 dB Q 2.72 · 11889 Hz +3.0 dB Q 0.53</code>
+      <br>plus simpangan sebelum dan sesudah, dan lekukan yang dibiarkan.</li>
+    <li>Trace baru "… + suggested EQ" menampilkan prediksi hasilnya di halaman Transfer Function.</li>
+    <li>Ketik band-band itu ke EQ parametrik processor. Ukur lagi dan sesuaikan dengan telinga.</li>
+  </ol>
+  </div>
+  <div class="box" lang="en"><b>Why some dips are left alone</b>A narrow, deep dip is usually a <b>cancellation</b>: a reflection
+    from the floor or a wall, or a second loudspeaker, arriving out of phase and cancelling the sound at that spot.
+    Boosting it only pushes the amplifier harder, and the dip stays. AETHER lists such dips separately. To deal with
+    them:
+    <ul>
+      <li>move the mic a little: if the dip moves or vanishes, it is a cancellation;</li>
+      <li>change the loudspeaker's position or aim;</li>
+      <li>fix the alignment.</li>
+    </ul></div>
+  <div class="box" lang="id"><b>Kenapa sebagian lekukan dibiarkan</b>Lekukan yang sempit dan dalam biasanya adalah <b>cancellation</b>:
+    pantulan dari lantai atau dinding, atau loudspeaker kedua, yang datang tidak sefase dan meniadakan suara di titik itu.
+    Mem-boost-nya hanya membuat amplifier bekerja lebih keras, dan lekukannya tetap ada. AETHER mencantumkan lekukan seperti itu
+    secara terpisah. Cara menanganinya:
+    <ul>
+      <li>geser mic sedikit: kalau lekukannya pindah atau hilang, itu cancellation;</li>
+      <li>ubah posisi atau arah loudspeaker;</li>
+      <li>perbaiki alignment-nya.</li>
+    </ul></div>
+  <div class="box warn" lang="en"><b>Common mistakes</b>
+    <ul>
+      <li>EQ-ing a single mic position.</li>
+      <li>EQ-ing where coherence is low.</li>
+      <li>Large boosts.</li>
+      <li>Forgetting to measure again after entering the EQ. The suggestion is a starting point, not a measurement.</li>
+    </ul></div>
+  <div class="box warn" lang="id"><b>Kesalahan umum</b>
+    <ul>
+      <li>EQ dari satu posisi mic saja.</li>
+      <li>EQ di bagian yang coherence-nya rendah.</li>
+      <li>Boost yang besar.</li>
+      <li>Lupa mengukur lagi setelah EQ dimasukkan. Saran EQ adalah titik awal, bukan hasil pengukuran.</li>
+    </ul></div>
 </section>
 
 <section id="t6">
   <h2>6 · <span lang="en">Ring out monitors</span><span lang="id">Ring-out monitor</span></h2>
-  <p class="goal" lang="en">Goal: find the frequencies that feed back first, so they can be notched before the show.</p>
-  <p class="goal" lang="id">Tujuan: mencari frekuensi yang paling dulu feedback, supaya bisa di-notch sebelum show.</p>
-  <figure><img src="../images/ringout.jpg" alt="Ring-out"><figcaption><span lang="en">Ring-out panel: frequency, note, prominence and how long the peak has stayed (demo tone).</span><span lang="id">Panel ring-out: frekuensi, nada, seberapa menonjol, dan berapa lama puncaknya bertahan (nada demo).</span></figcaption></figure>
-  <div lang="en"><ol class="steps">
-    <li>Put a measurement mic, or a split of the vocal mic, into an RTA engine. Use narrowband with <b>FFT 16384</b>.</li>
-    <li>In the <span class="ui">Ring-out</span> panel turn on <span class="ui">find feedback peaks</span>. Start with a
-      12 dB threshold.</li>
-    <li>With the vocal mic in its performing position, raise the monitor gain <b>slowly</b>.</li>
-    <li>Peaks that stand out appear with their frequency and nearest note. A peak shown in <b style="color:var(--alarm)">red</b>
-      has stayed 2 s or more: that is your feedback frequency. Notch it narrowly on the monitor EQ (Q 8–12, a few dB),
-      then continue.</li>
-    <li>Stop a few dB below the first ring. Don't ring out to the edge.</li>
-  </ol></div>
-  <div lang="id"><ol class="steps">
-    <li>Masukkan mic ukur, atau split dari mic vokal, ke engine RTA. Pakai narrowband dengan <b>FFT 16384</b>.</li>
-    <li>Di panel <span class="ui">Ring-out</span>, nyalakan <span class="ui">find feedback peaks</span>. Mulai dengan threshold 12 dB.</li>
-    <li>Dengan mic vokal di posisi pemakaian, naikkan gain monitor <b>pelan-pelan</b>.</li>
-    <li>Puncak yang menonjol muncul dengan frekuensi dan nada terdekatnya. Puncak yang tampil <b style="color:var(--alarm)">merah</b>
-      sudah bertahan 2 detik atau lebih: itulah frekuensi feedback-nya. Notch dengan sempit di EQ monitor (Q 8–12, beberapa dB),
-      lalu lanjutkan.</li>
-    <li>Berhenti beberapa dB di bawah ring pertama. Jangan ring-out sampai mepet batas.</li>
-  </ol></div>
-  <div class="warn" lang="en"><strong>Protect ears and drivers</strong>Keep a hand on the fader and never let feedback
-    run. Lower the gain immediately when a tone starts to ring.</div>
-  <div class="warn" lang="id"><strong>Lindungi telinga dan driver</strong>Selalu pegang fader dan jangan biarkan feedback berbunyi
-    terus. Turunkan gain segera saat nada mulai berdengung.</div>
+  <p class="meta" lang="en">Goal: find the frequencies that feed back first, and notch them before the show. Time: 10 minutes
+    per monitor mix. You need: the vocal mic in its stage position, and a measurement mic or a split of the vocal mic.</p>
+  <p class="meta" lang="id">Tujuan: mencari frekuensi yang paling dulu feedback, lalu me-notch-nya sebelum show. Waktu: 10 menit per mix
+    monitor. Yang dibutuhkan: mic vokal di posisi panggung, dan mic ukur atau split dari mic vokal.</p>
+  <figure><img src="../images/ringout.jpg" alt="Ring-out"><figcaption><span lang="en">Ring-out panel: frequency, nearest note, how far it stands out, and how long it has stayed (a demo tone here).</span><span lang="id">Panel ring-out: frekuensi, nada terdekat, seberapa menonjol, dan berapa lama bertahan (di sini nada demo).</span></figcaption></figure>
+  <div lang="en">
+    <p><b>Feedback</b> is the howl or ring you get when a mic picks up its own loudspeaker, which then picks it up
+      again, louder each time. It always starts at one frequency. <b>Ringing out</b> means finding those frequencies
+      before the audience does.</p>
+  <ol class="steps">
+    <li>On <b>RTA</b>, add an engine for the mic. Set <span class="ui">Banding</span> to Narrowband, <span class="ui">FFT size</span>
+      16384, and <span class="ui">Averaging</span> Exponential 1 s.</li>
+    <li>In the <span class="ui">Ring-out</span> panel tick <span class="ui">find feedback peaks</span>, with
+      <span class="ui">above</span> = 12 dB.</li>
+    <li>With the vocal mic where the singer stands, raise the monitor send <b>slowly</b>.</li>
+    <li>Watch the list. Each line shows the frequency, the nearest note (e.g. <i>B5 +22 c</i>: B5, 22 cents sharp), how
+      many dB it stands out, and for how many seconds. When a line turns <b style="color:var(--alarm)">red</b> (2 s or
+      more), that frequency is ringing.</li>
+    <li>Pull the gain back down a little. On the monitor's EQ, cut that frequency with a narrow band: Q 8 – 12, −3 to −6 dB.</li>
+    <li>Raise the gain again and repeat for the next ring. Stop after 3 – 5 notches, or when the gain is enough. Leave a few
+      dB of margin below the first ring.</li>
+  </ol>
+  </div>
+  <div lang="id">
+    <p><b>Feedback</b> adalah suara meraung atau berdengung yang muncul saat mic menangkap suara loudspeaker-nya sendiri, yang lalu
+      ditangkap lagi, makin keras setiap putaran. Feedback selalu mulai di satu frekuensi. <b>Ring-out</b> berarti menemukan
+      frekuensi-frekuensi itu sebelum penonton yang menemukannya.</p>
+  <ol class="steps">
+    <li>Di <b>RTA</b>, tambahkan engine untuk mic. Atur <span class="ui">Banding</span> ke Narrowband, <span class="ui">FFT size</span>
+      16384, dan <span class="ui">Averaging</span> Exponential 1 s.</li>
+    <li>Di panel <span class="ui">Ring-out</span> centang <span class="ui">find feedback peaks</span>, dengan <span class="ui">above</span>
+      = 12 dB.</li>
+    <li>Dengan mic vokal di tempat penyanyi berdiri, naikkan send monitor <b>pelan-pelan</b>.</li>
+    <li>Perhatikan daftarnya. Setiap baris menampilkan frekuensi, nada terdekat (mis. <i>B5 +22 c</i>: B5, 22 cent lebih tinggi),
+      berapa dB ia menonjol, dan selama berapa detik. Saat satu baris berubah <b style="color:var(--alarm)">merah</b> (2 detik atau
+      lebih), frekuensi itu sedang berdengung.</li>
+    <li>Turunkan gain sedikit. Di EQ monitor, potong frekuensi itu dengan band sempit: Q 8 – 12, −3 sampai −6 dB.</li>
+    <li>Naikkan gain lagi dan ulangi untuk dengung berikutnya. Berhenti setelah 3 – 5 notch, atau saat gain sudah cukup. Sisakan
+      beberapa dB di bawah dengung pertama sebagai cadangan.</li>
+  </ol>
+  </div>
+  <div class="box warn" lang="en"><b>Protect ears and drivers</b>Keep a hand on the fader. Never let feedback build up; pull the
+    gain down as soon as a line turns red. Ringing out does not need loud feedback, only the first hint of it.</div>
+  <div class="box warn" lang="id"><b>Lindungi telinga dan driver</b>Selalu pegang fader. Jangan biarkan feedback membesar; turunkan gain begitu
+    satu baris berubah merah. Ring-out tidak butuh feedback yang keras, cukup tanda pertamanya saja.</div>
 </section>
 
 <section id="t7">
   <h2>7 · <span lang="en">Line check before the show</span><span lang="id">Line check sebelum show</span></h2>
-  <p class="goal" lang="en">Goal: hear every loudspeaker line on its own, quickly, without re-patching.</p>
-  <p class="goal" lang="id">Tujuan: mendengar setiap jalur loudspeaker satu per satu dengan cepat, tanpa patching ulang.</p>
-  <figure><img src="../images/generator.jpg" alt="Line check"><figcaption><span lang="en">Line check running: "NOW: Out 2", with the routing temporarily on that output only.</span><span lang="id">Line check berjalan: "NOW: Out 2", dengan routing sementara hanya ke output itu.</span></figcaption></figure>
+  <p class="meta" lang="en">Goal: hear every loudspeaker line on its own and catch wrong patching, dead drivers or inverted
+    polarity. Time: a few seconds per line. You need: the interface outputs patched to the system.</p>
+  <p class="meta" lang="id">Tujuan: mendengar setiap jalur loudspeaker sendiri-sendiri dan menemukan patching yang salah, driver mati atau
+    polaritas terbalik. Waktu: beberapa detik per jalur. Yang dibutuhkan: output interface sudah terpatch ke sistem.</p>
+  <figure><img src="../images/generator.jpg" alt="Line check"><figcaption><span lang="en">Line check running: "NOW: Out 2 · 2 of 2", with only Out 2 routed for the moment.</span><span lang="id">Line check berjalan: "NOW: Out 2 · 2 of 2", dengan sementara hanya Out 2 yang ter-routing.</span></figcaption></figure>
   <div lang="en"><ol class="steps">
-    <li>On <b>Signal Generator</b> choose the output device, pink noise, and a <b>low</b> level (start around −30 dBFS).</li>
-    <li>Tick the outputs to check, or use <span class="ui">All outputs</span>. Set the seconds per output.</li>
-    <li>Press <span class="ui">Check routed outputs</span>. The panel shows <b>NOW: Out N</b> and when the next one starts.</li>
-    <li>Walk the system: listen to each line for level, polarity, distortion and the right zone.</li>
-    <li>It ends by itself with the generator off and your routing restored. <span class="ui">Stop</span> or the emergency
-      stop ends it at once.</li>
+    <li>On <b>Signal Generator</b> choose the output device, <span class="ui">Type</span> pink noise and a <b>low</b> level
+      (−30 dBFS).</li>
+    <li>Tick the outputs to check under <span class="ui">Output</span>, or plan to use <span class="ui">All outputs</span>.</li>
+    <li>Set <span class="ui">Seconds per output</span>: 3 – 5 s if you listen from one place, longer if you walk to each
+      loudspeaker.</li>
+    <li>Press <span class="ui">Check routed outputs</span> (or <span class="ui">All outputs</span>). The panel shows
+      <b>NOW: Out N · step of total · next in s</b>.</li>
+    <li>Listen to each line. Is it the right loudspeaker or zone? Is the level right? Is it clean, with no buzz or
+      crackle? Are all drivers working?</li>
+    <li>When it finishes, the generator is <b>off</b> and your routing is back. <span class="ui">Stop</span>, the
+      emergency stop, or a lost device ends it immediately. "Last check: …" shows the outcome.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Di <b>Signal Generator</b>, pilih output device, pink noise, dan level <b>rendah</b> (mulai sekitar −30 dBFS).</li>
-    <li>Centang output yang akan dicek, atau pakai <span class="ui">All outputs</span>. Atur detik per output.</li>
-    <li>Tekan <span class="ui">Check routed outputs</span>. Panel menampilkan <b>NOW: Out N</b> dan kapan output berikutnya mulai.</li>
-    <li>Keliling sistem: dengarkan tiap jalur untuk level, polaritas, distorsi, dan apakah zonanya benar.</li>
-    <li>Line check berhenti sendiri dengan generator mati dan routing kembali seperti semula. <span class="ui">Stop</span> atau
-      emergency stop menghentikannya seketika.</li>
+    <li>Di <b>Signal Generator</b> pilih output device, <span class="ui">Type</span> pink noise dan level <b>rendah</b> (−30 dBFS).</li>
+    <li>Centang output yang mau dicek di bagian <span class="ui">Output</span>, atau rencanakan memakai <span class="ui">All outputs</span>.</li>
+    <li>Atur <span class="ui">Seconds per output</span>: 3 – 5 detik kalau mendengarkan dari satu tempat, lebih lama kalau kamu berjalan
+      ke setiap loudspeaker.</li>
+    <li>Tekan <span class="ui">Check routed outputs</span> (atau <span class="ui">All outputs</span>). Panel menampilkan
+      <b>NOW: Out N · langkah dari total · next in detik</b>.</li>
+    <li>Dengarkan tiap jalur. Apakah loudspeaker atau zonanya benar? Levelnya pas? Bersih, tanpa dengung atau kresek? Semua driver
+      bekerja?</li>
+    <li>Setelah selesai, generator dalam keadaan <b>mati</b> dan routing-mu kembali. <span class="ui">Stop</span>, emergency stop, atau
+      device yang hilang menghentikannya seketika. "Last check: …" menampilkan hasilnya.</li>
   </ol></div>
+  <div class="box tip" lang="en"><b>Tip: check polarity at the same time</b>Run an RTA or transfer function with the mic in front of
+    each loudspeaker as it plays. <span class="ui">Find delay</span> reports <b>POLARITY INVERTED</b> for a reversed line.</div>
+  <div class="box tip" lang="id"><b>Tips: cek polaritas sekalian</b>Jalankan RTA atau transfer function dengan mic di depan tiap loudspeaker
+    saat berbunyi. <span class="ui">Find delay</span> melaporkan <b>POLARITY INVERTED</b> untuk jalur yang terbalik.</div>
 </section>
 
 <section id="t8">
   <h2>8 · <span lang="en">SPL monitoring and logging</span><span lang="id">Monitoring SPL dan logging</span></h2>
-  <p class="goal" lang="en">Goal: keep a show within a noise limit and keep a record you can defend.</p>
-  <p class="goal" lang="id">Tujuan: menjaga show tetap di bawah batas kebisingan dan menyimpan catatan yang bisa dipertanggungjawabkan.</p>
-  <figure><img src="../images/spl.jpg" alt="SPL meters"><figcaption><span lang="en">SPL meters with calibration status, traffic lights and the last 10 minutes.</span><span lang="id">Meter SPL dengan status kalibrasi, lampu indikator dan grafik 10 menit terakhir.</span></figcaption></figure>
-  <div lang="en"><ol class="steps">
-    <li>Calibrate the mic (tutorial 2) and place it at a fixed, safe position, usually at FOH.</li>
-    <li>On <b>SPL Meters &amp; Logs</b>, press <span class="ui">Add meter</span>. In <b>Meter settings</b>, set the
-      threshold metric (for example LAeq over 15 minutes), the <span class="ui">Warning</span> and
-      <span class="ui">Alarm</span> levels, and the log interval.</li>
-    <li>If the limit applies elsewhere (for example the front row), enter a <span class="ui">Location compensation</span>
-      with a note. It is shown everywhere.</li>
-    <li>Name the log and press <span class="ui">Start</span>. Add event notes during the show (support act, headliner,
-      complaint received).</li>
-    <li>Afterwards, open the log with <span class="ui">View</span>: summary, coverage, any input outages, and the LAeq/LAFmax
-      chart. <span class="ui">Verify</span> checks the tamper-evident hash chain; export CSV, JSON or a PDF report.</li>
-  </ol></div>
-  <div lang="id"><ol class="steps">
-    <li>Kalibrasi mic (tutorial 2) dan letakkan di posisi tetap yang aman, biasanya di FOH.</li>
-    <li>Di <b>SPL Meters &amp; Logs</b>, tekan <span class="ui">Add meter</span>. Di <b>Meter settings</b>, atur metrik threshold
-      (misalnya LAeq 15 menit), level <span class="ui">Warning</span> dan <span class="ui">Alarm</span>, serta interval log.</li>
-    <li>Kalau batasnya berlaku di tempat lain (misalnya barisan depan), isi <span class="ui">Location compensation</span> beserta
-      catatannya. Kompensasi ini ditampilkan di mana-mana.</li>
-    <li>Beri nama log lalu tekan <span class="ui">Start</span>. Tambahkan catatan kejadian selama show (band pembuka, headliner,
-      ada keluhan).</li>
-    <li>Setelahnya, buka log dengan <span class="ui">View</span>: ringkasan, cakupan, gangguan input bila ada, dan grafik
-      LAeq/LAFmax. <span class="ui">Verify</span> memeriksa hash chain anti-manipulasi; ekspor ke CSV, JSON atau laporan PDF.</li>
-  </ol></div>
-  <p lang="en">If the input is lost during logging (a cable is pulled, the interface resets), the meters show <b>NO INPUT</b>
-    and the log records the gap. Reports state the coverage, so a missing period is never hidden.</p>
-  <p lang="id">Kalau input hilang saat logging (kabel tercabut, interface reset), meter menampilkan <b>NO INPUT</b> dan log mencatat
-    celahnya. Laporan menyebutkan cakupannya, jadi periode yang hilang tidak pernah tersembunyi.</p>
+  <p class="meta" lang="en">Goal: keep the show under a noise limit and keep a record you can show afterwards. You need: a
+    calibrated measurement mic at a fixed position.</p>
+  <p class="meta" lang="id">Tujuan: menjaga show tetap di bawah batas kebisingan dan menyimpan catatan yang bisa ditunjukkan sesudahnya.
+    Yang dibutuhkan: mic ukur yang sudah dikalibrasi di posisi tetap.</p>
+  <figure><img src="../images/spl.jpg" alt="SPL meters"><figcaption><span lang="en">SPL meters: main level, calibration status, traffic light and the last 10 minutes.</span><span lang="id">Meter SPL: level utama, status kalibrasi, lampu indikator dan 10 menit terakhir.</span></figcaption></figure>
+  <div lang="en">
+    <p>Noise limits are usually written as an <b>LAeq</b> over a time, such as "LAeq 15 min ≤ 100 dB". LAeq is the
+      A-weighted energy average over that period, so short loud moments count, but they don't dominate. <b>LAFmax</b>
+      is the highest fast-responding level, and <b>LCpeak</b> the highest instantaneous peak.</p>
+  <ol class="steps">
+    <li>Calibrate the mic (<a href="#t2">tutorial 2</a>). Mount it at FOH or wherever the limit is measured, away from
+      people talking and from the desk.</li>
+    <li>On <b>SPL Meters &amp; Logs</b> press <span class="ui">Add meter</span> for that input.</li>
+    <li>In <span class="ui">Meter settings</span>:
+      <ul>
+        <li><span class="ui">Leq window (s)</span>: for example 900 for 15 minutes;</li>
+        <li><span class="ui">Threshold metric</span>: the level the limit uses (e.g. LAeq);</li>
+        <li><span class="ui">Warning ≥</span> a few dB under the limit, and <span class="ui">Alarm ≥</span> at the limit;</li>
+        <li><span class="ui">Log interval (s)</span>: 60 is typical.</li>
+      </ul></li>
+    <li>If the limit applies somewhere else, for example the front row, measure the difference once and enter it in
+      <span class="ui">Location compensation (dB)</span> with a note such as "FOH → front row". It is shown everywhere,
+      including reports.</li>
+    <li>Type a log name and press <span class="ui">Start</span>. During the show, add an <span class="ui">Event note</span>
+      for anything notable: "support act", "headliner", "complaint from neighbour".</li>
+    <li>After the show press <span class="ui">Stop</span>. In <span class="ui">Stored logs</span>, <span class="ui">View</span>
+      shows the summary, coverage, events and the LAeq/LAFmax chart. <span class="ui">Verify</span> proves the log was not
+      changed. Export <span class="ui">PDF</span> for the venue or the authorities, and <span class="ui">CSV</span> for
+      spreadsheets.</li>
+  </ol>
+  </div>
+  <div lang="id">
+    <p>Batas kebisingan biasanya ditulis sebagai <b>LAeq</b> selama suatu waktu, misalnya "LAeq 15 menit ≤ 100 dB". LAeq adalah rata-rata
+      energi berbobot A selama periode itu, jadi momen keras yang singkat ikut dihitung tapi tidak mendominasi. <b>LAFmax</b> adalah
+      level tertinggi dengan respons cepat, dan <b>LCpeak</b> adalah puncak sesaat tertinggi.</p>
+  <ol class="steps">
+    <li>Kalibrasi mic (<a href="#t2">tutorial 2</a>). Pasang di FOH atau di tempat batas diukur, jauh dari orang yang mengobrol dan
+      dari meja mixer.</li>
+    <li>Di <b>SPL Meters &amp; Logs</b> tekan <span class="ui">Add meter</span> untuk input itu.</li>
+    <li>Di <span class="ui">Meter settings</span>:
+      <ul>
+        <li><span class="ui">Leq window (s)</span>: misalnya 900 untuk 15 menit;</li>
+        <li><span class="ui">Threshold metric</span>: level yang dipakai batasnya (mis. LAeq);</li>
+        <li><span class="ui">Warning ≥</span> beberapa dB di bawah batas, dan <span class="ui">Alarm ≥</span> tepat di batas;</li>
+        <li><span class="ui">Log interval (s)</span>: biasanya 60.</li>
+      </ul></li>
+    <li>Kalau batasnya berlaku di tempat lain, misalnya barisan depan, ukur selisihnya sekali lalu isi di
+      <span class="ui">Location compensation (dB)</span> dengan catatan seperti "FOH → barisan depan". Kompensasi ini ditampilkan di
+      mana-mana, termasuk laporan.</li>
+    <li>Ketik nama log lalu tekan <span class="ui">Start</span>. Selama show, tambahkan <span class="ui">Event note</span> untuk hal
+      penting: "band pembuka", "headliner", "keluhan dari tetangga".</li>
+    <li>Setelah show tekan <span class="ui">Stop</span>. Di <span class="ui">Stored logs</span>, <span class="ui">View</span> menampilkan
+      ringkasan, cakupan, kejadian dan grafik LAeq/LAFmax. <span class="ui">Verify</span> membuktikan log tidak diubah. Ekspor
+      <span class="ui">PDF</span> untuk venue atau pihak berwenang, dan <span class="ui">CSV</span> untuk spreadsheet.</li>
+  </ol>
+  </div>
+  <div class="box" lang="en"><b>When the input drops out</b>If the mic cable is pulled or the interface resets, the meter shows
+    <b>NO INPUT</b>, alarms pause, and the log records the gap with its length. The report states the coverage, for
+    example "98.7 %", so a missing period can't be hidden or mistaken for silence.</div>
+  <div class="box" lang="id"><b>Saat input terputus</b>Kalau kabel mic tercabut atau interface reset, meter menampilkan <b>NO INPUT</b>,
+    alarm ditahan, dan log mencatat celah beserta durasinya. Laporan menyebutkan cakupannya, misalnya "98.7 %", jadi periode yang
+    hilang tidak bisa disembunyikan atau dikira hening.</div>
 </section>
 
 <section id="t9">
   <h2>9 · <span lang="en">Room acoustics with the impulse response</span><span lang="id">Akustik ruangan dengan impulse response</span></h2>
-  <p class="goal" lang="en">Goal: measure reverberation, clarity and speech intelligibility of a room.</p>
-  <p class="goal" lang="id">Tujuan: mengukur dengung, kejelasan dan kejelasan bicara di sebuah ruangan.</p>
-  <figure><img src="../images/ir.jpg" alt="Impulse response"><figcaption><span lang="en">Impulse response of the test cable: direct sound and one reflection at +5 ms, −10 dB.</span><span lang="id">Impulse response kabel uji: suara langsung dan satu pantulan di +5 ms, −10 dB.</span></figcaption></figure>
+  <p class="meta" lang="en">Goal: measure how reverberant a room is, how clear it sounds, and how well speech will be
+    understood. Time: 20 – 40 minutes for several positions. You need: a loudspeaker (omnidirectional is best), a
+    measurement mic, and a quiet room.</p>
+  <p class="meta" lang="id">Tujuan: mengukur seberapa bergema sebuah ruangan, seberapa jelas suaranya, dan seberapa baik ucapan akan
+    dipahami. Waktu: 20 – 40 menit untuk beberapa posisi. Yang dibutuhkan: loudspeaker (omnidirectional paling baik), mic ukur, dan
+    ruangan yang sunyi.</p>
+  <figure><img src="../images/ir.jpg" alt="Impulse response"><figcaption><span lang="en">The test cable's impulse response: the direct sound, and one reflection at +5 ms, 10 dB lower.</span><span lang="id">Impulse response kabel uji: suara langsung, dan satu pantulan di +5 ms yang 10 dB lebih rendah.</span></figcaption></figure>
   <div lang="en"><ol class="steps">
-    <li>Use an omnidirectional loudspeaker if you have one. Place the source and mic as the room is used (stage → seats),
-      at least 1 m from walls.</li>
-    <li>On <b>Impulse Response</b> choose the method. <i>Dual-channel</i> works with any signal against a reference; a
-      <i>log sweep</i> gives the best signal-to-noise ratio in a quiet room.</li>
-    <li>Choose a length longer than the reverberation (a long hall needs 131072 samples or more) and a few averages, then
-      press <span class="ui">Measure</span>.</li>
-    <li>Read EDT, T20, T30 and RT60 per band in <span class="ui">All bands</span>. Values marked <b>*</b> did not reach the
-      ISO 3382 range: raise the level or average more.</li>
-    <li>For speech, enter the speech level and the background noise per octave, then press
+    <li>Place the loudspeaker where sound normally comes from (stage, lectern) and the mic at a listening position, at ear
+      height and at least 1 m from walls.</li>
+    <li>On <b>Impulse Response</b>, choose a <span class="ui">Method</span>:
+      <ul>
+        <li><span class="ui">Log sweep (single channel)</span> for the cleanest result in a quiet room;</li>
+        <li><span class="ui">Dual-channel (any signal)</span> when you have a reference and need to measure with noise or
+          music.</li>
+      </ul></li>
+    <li>Choose a <span class="ui">Length</span> longer than the reverberation (131072 for most halls) and 2 – 4
+      <span class="ui">Averages</span>. For the sweep, set the output, a moderate <span class="ui">Level dBFS</span> and
+      <span class="ui">Sweep s</span> (5 – 10 s).</li>
+    <li>Press <span class="ui">Measure</span> and keep the room quiet until it finishes.</li>
+    <li>Open <span class="ui">All bands</span>. Read <b>T30</b> (or T20) per band: this is the reverberation time. For
+      speech rooms, about 0.6 – 1.0 s is usual; much longer sounds boomy and unclear.</li>
+    <li>Look at <span class="ui">ETC</span> for strong early reflections (marked in red), such as a hard back wall. The
+      <span class="ui">Result</span> panel lists them with their delay and level.</li>
+    <li>For a realistic STI, enter <span class="ui">Speech LA (dB)</span> (the speech level at the listener) and the
+      background noise per octave in <span class="ui">Noise 125…8k</span>, then press
       <span class="ui">Apply STI conditions</span>.</li>
-    <li>Measure several positions; rooms differ from seat to seat.</li>
+    <li>Repeat at 3 – 6 positions and compare.</li>
   </ol></div>
   <div lang="id"><ol class="steps">
-    <li>Pakai loudspeaker omnidirectional kalau ada. Letakkan sumber dan mic sesuai pemakaian ruangan (panggung → kursi), minimal
-      1 m dari dinding.</li>
-    <li>Di <b>Impulse Response</b> pilih metodenya. <i>Dual-channel</i> bisa dengan sinyal apa saja terhadap reference;
-      <i>log sweep</i> memberi signal-to-noise terbaik di ruangan yang sunyi.</li>
-    <li>Pilih panjang yang lebih lama dari dengungnya (aula besar butuh 131072 sampel atau lebih) dan beberapa average, lalu tekan
-      <span class="ui">Measure</span>.</li>
-    <li>Baca EDT, T20, T30 dan RT60 per band di <span class="ui">All bands</span>. Nilai bertanda <b>*</b> belum mencapai rentang
-      ISO 3382: naikkan level atau tambah average.</li>
-    <li>Untuk ucapan, isi level suara bicara dan noise latar per oktaf, lalu tekan <span class="ui">Apply STI conditions</span>.</li>
-    <li>Ukur beberapa posisi; kondisi ruangan berbeda dari kursi ke kursi.</li>
+    <li>Letakkan loudspeaker di tempat suara biasanya berasal (panggung, podium) dan mic di posisi pendengar, setinggi telinga dan
+      minimal 1 m dari dinding.</li>
+    <li>Di <b>Impulse Response</b>, pilih <span class="ui">Method</span>:
+      <ul>
+        <li><span class="ui">Log sweep (single channel)</span> untuk hasil paling bersih di ruangan sunyi;</li>
+        <li><span class="ui">Dual-channel (any signal)</span> kalau punya reference dan harus mengukur saat ada noise atau musik.</li>
+      </ul></li>
+    <li>Pilih <span class="ui">Length</span> yang lebih panjang dari dengungnya (131072 untuk kebanyakan aula) dan 2 – 4
+      <span class="ui">Averages</span>. Untuk sweep, atur output, <span class="ui">Level dBFS</span> yang sedang, dan
+      <span class="ui">Sweep s</span> (5 – 10 s).</li>
+    <li>Tekan <span class="ui">Measure</span> dan jaga ruangan tetap sunyi sampai selesai.</li>
+    <li>Buka <span class="ui">All bands</span>. Baca <b>T30</b> (atau T20) per band: inilah waktu dengungnya. Untuk ruangan bicara, sekitar
+      0,6 – 1,0 detik itu wajar; jauh lebih panjang terdengar bergaung dan tidak jelas.</li>
+    <li>Lihat <span class="ui">ETC</span> untuk mencari pantulan awal yang kuat (ditandai merah), misalnya dinding belakang yang keras.
+      Panel <span class="ui">Result</span> mencantumkannya beserta delay dan levelnya.</li>
+    <li>Untuk STI yang realistis, isi <span class="ui">Speech LA (dB)</span> (level ucapan di posisi pendengar) dan noise latar per oktaf
+      di <span class="ui">Noise 125…8k</span>, lalu tekan <span class="ui">Apply STI conditions</span>.</li>
+    <li>Ulangi di 3 – 6 posisi lalu bandingkan.</li>
   </ol></div>
+  <div class="box warn" lang="en"><b>Values marked *</b>The measurement didn't have enough range above the noise for that value
+    (ISO 3382 asks for 35 dB for T20 and 45 dB for T30). Raise the level, add averages, use the sweep, or rely on T20
+    instead of T30.</div>
+  <div class="box warn" lang="id"><b>Nilai bertanda *</b>Pengukurannya tidak punya rentang yang cukup di atas noise untuk nilai itu (ISO 3382
+    meminta 35 dB untuk T20 dan 45 dB untuk T30). Naikkan level, tambah average, pakai sweep, atau pakai T20 sebagai ganti T30.</div>
 </section>
 
-<!-- ============================================================== REFERENCE -->
+<!-- ================================================================== REFERENCE -->
 <section id="trust">
-  <h2><span lang="en">Warnings and troubleshooting</span><span lang="id">Peringatan dan troubleshooting</span></h2>
-  <table>
-    <tr><th><span lang="en">You see</span><span lang="id">Yang terlihat</span></th><th><span lang="en">Meaning</span><span lang="id">Artinya</span></th><th><span lang="en">What to do</span><span lang="id">Yang harus dilakukan</span></th></tr>
-    <tr><td><b>NO DATA</b></td>
-      <td><span lang="en">No audio arrives: the device is lost or stalled. The trace is frozen and dashed.</span><span lang="id">Tidak ada audio masuk: device hilang atau macet. Trace membeku dan putus-putus.</span></td>
-      <td><span lang="en">Check the cable, power and driver. AETHER reconnects by itself when the device returns.</span><span lang="id">Cek kabel, daya dan driver. AETHER tersambung lagi sendiri saat device kembali.</span></td></tr>
-    <tr><td><b>REFERENCE LOST / MEASUREMENT LOST</b></td>
-      <td><span lang="en">That input is below the signal gate (−90 dBFS). Averaging is paused and the last valid data stays on screen.</span><span lang="id">Input itu di bawah signal gate (−90 dBFS). Averaging dihentikan sementara dan data valid terakhir tetap tampil.</span></td>
-      <td><span lang="en">Is the generator on and routed? Is the mic connected, with phantom power?</span><span lang="id">Apakah generator menyala dan ter-routing? Apakah mic tersambung dan phantom power-nya menyala?</span></td></tr>
-    <tr><td><b>LOW COHERENCE</b></td>
-      <td><span lang="en">Coherence below 60 % for 3 s: the curve is not trustworthy.</span><span lang="id">Coherence di bawah 60 % selama 3 detik: kurvanya tidak bisa dipercaya.</span></td>
-      <td><span lang="en">Press <kbd>F</kbd> to find the delay again; raise the level above the noise; move closer.</span><span lang="id">Tekan <kbd>F</kbd> untuk mencari delay lagi; naikkan level di atas noise; dekatkan mic.</span></td></tr>
-    <tr><td><b>NO INPUT</b> (SPL)</td>
-      <td><span lang="en">The meter has no signal; alarms are suspended and the log records a gap.</span><span lang="id">Meter tidak menerima sinyal; alarm ditahan dan log mencatat celah.</span></td>
-      <td><span lang="en">Restore the input; the outage stays visible in the report.</span><span lang="id">Pulihkan input-nya; gangguan tetap tercatat di laporan.</span></td></tr>
-    <tr><td><span lang="en">Levels in dBFS, not dB SPL</span><span lang="id">Level dalam dBFS, bukan dB SPL</span></td>
-      <td><span lang="en">The input is not calibrated.</span><span lang="id">Input belum dikalibrasi.</span></td>
-      <td><a href="#t2"><span lang="en">Tutorial 2</span><span lang="id">Tutorial 2</span></a></td></tr>
-    <tr><td><span lang="en">"device runs at X Hz but the session runs at Y Hz"</span><span lang="id">"device runs at X Hz but the session runs at Y Hz"</span></td>
-      <td><span lang="en">All devices must share one sample rate.</span><span lang="id">Semua device harus memakai satu sample rate yang sama.</span></td>
-      <td><span lang="en">Set the device to the session rate in its driver panel, or close the others first.</span><span lang="id">Samakan rate device di panel driver-nya, atau tutup device lain dulu.</span></td></tr>
-    <tr><td><span lang="en">Display reacts slowly</span><span lang="id">Tampilan lambat bereaksi</span></td>
-      <td><span lang="en">Large FFT windows (see the readout) or long averaging.</span><span lang="id">Window FFT besar (lihat readout) atau averaging yang panjang.</span></td>
-      <td><span lang="en">Use 4K–8K with banding, or shorter averaging.</span><span lang="id">Pakai 4K–8K dengan banding, atau averaging yang lebih pendek.</span></td></tr>
+  <h2><span lang="en">Warnings and how to fix them</span><span lang="id">Peringatan dan cara mengatasinya</span></h2>
+  <p lang="en">AETHER never lets a frozen or doubtful curve look normal. These are the messages you may see:</p>
+  <p lang="id">AETHER tidak pernah membiarkan kurva yang membeku atau meragukan terlihat normal. Ini pesan-pesan yang mungkin muncul:</p>
+  <table lang="en">
+    <tr><th>Message</th><th>What it means</th><th>What to do</th></tr>
+    <tr><td><b>NO DATA</b></td><td class="wrap">No audio is arriving: the device was lost or stalled. The curve is frozen and drawn dashed.</td><td class="wrap">Check the USB cable, power and driver. AETHER reconnects by itself when the device comes back.</td></tr>
+    <tr><td><b>REFERENCE LOST</b><br><b>MEASUREMENT LOST</b></td><td class="wrap">That input is below the signal gate (−90 dBFS). Averaging pauses; the last good data stays on screen.</td><td class="wrap">Is the generator on and routed? Is the mic connected, with phantom power on? Is a channel muted?</td></tr>
+    <tr><td><b>WAITING FOR SIGNAL</b></td><td class="wrap">The engine has started, but an input is silent.</td><td class="wrap">Start the generator, or check the routing.</td></tr>
+    <tr><td><b>LOW COHERENCE</b></td><td class="wrap">Coherence below 60 % for 3 s: the curve can't be trusted. If the delay finder disagrees with the delay in use, the banner says so.</td><td class="wrap">Press <kbd>F</kbd>; raise the signal above the room noise; move the mic closer; use more averaging.</td></tr>
+    <tr><td><b>NO INPUT</b> (SPL)</td><td class="wrap">The meter receives nothing. Alarms are paused and the log records a gap.</td><td class="wrap">Restore the input. The gap stays in the report.</td></tr>
+    <tr><td>Captured, but coherence is low</td><td class="wrap">The capture was made while the measurement was weak. The note stays with the trace.</td><td class="wrap">Capture again after fixing the cause.</td></tr>
+    <tr><td>dBFS instead of dB SPL</td><td class="wrap">The input is not calibrated.</td><td class="wrap"><a href="#t2">Tutorial 2</a>.</td></tr>
+    <tr><td>device runs at X Hz …</td><td class="wrap">The devices use different sample rates.</td><td class="wrap">Set them all to the same rate in the driver panel, or close the other devices first.</td></tr>
+    <tr><td>Display reacts slowly</td><td class="wrap">A large FFT window (see "window … ms" in the readout) or long averaging.</td><td class="wrap">Use 4K – 8K with banding, or a shorter averaging time.</td></tr>
+    <tr><td>Dropouts &gt; 0 (top bar)</td><td class="wrap">Audio was interrupted: the computer is too busy, or the buffer is too small.</td><td class="wrap">Close other programs, raise the buffer size on Audio Devices, or run fewer engines.</td></tr>
+  </table>
+  <table lang="id">
+    <tr><th>Pesan</th><th>Artinya</th><th>Yang harus dilakukan</th></tr>
+    <tr><td><b>NO DATA</b></td><td class="wrap">Tidak ada audio yang masuk: device hilang atau macet. Kurva membeku dan digambar putus-putus.</td><td class="wrap">Cek kabel USB, daya dan driver. AETHER tersambung lagi sendiri saat device kembali.</td></tr>
+    <tr><td><b>REFERENCE LOST</b><br><b>MEASUREMENT LOST</b></td><td class="wrap">Input itu di bawah signal gate (−90 dBFS). Averaging berhenti sementara; data bagus terakhir tetap tampil.</td><td class="wrap">Apakah generator menyala dan ter-routing? Apakah mic tersambung dan phantom power menyala? Apakah ada channel yang di-mute?</td></tr>
+    <tr><td><b>WAITING FOR SIGNAL</b></td><td class="wrap">Engine sudah jalan, tapi salah satu input hening.</td><td class="wrap">Nyalakan generator, atau cek routing-nya.</td></tr>
+    <tr><td><b>LOW COHERENCE</b></td><td class="wrap">Coherence di bawah 60 % selama 3 detik: kurvanya tidak bisa dipercaya. Kalau delay finder tidak cocok dengan delay yang terpasang, banner menyebutkannya.</td><td class="wrap">Tekan <kbd>F</kbd>; naikkan sinyal di atas bising ruangan; dekatkan mic; tambah averaging.</td></tr>
+    <tr><td><b>NO INPUT</b> (SPL)</td><td class="wrap">Meter tidak menerima apa-apa. Alarm ditahan dan log mencatat celah.</td><td class="wrap">Pulihkan input-nya. Celahnya tetap tercatat di laporan.</td></tr>
+    <tr><td>Captured, but coherence is low</td><td class="wrap">Capture dibuat saat pengukurannya lemah. Catatannya ikut tersimpan di trace.</td><td class="wrap">Capture ulang setelah penyebabnya diperbaiki.</td></tr>
+    <tr><td>dBFS, bukan dB SPL</td><td class="wrap">Input belum dikalibrasi.</td><td class="wrap"><a href="#t2">Tutorial 2</a>.</td></tr>
+    <tr><td>device runs at X Hz …</td><td class="wrap">Device memakai sample rate yang berbeda.</td><td class="wrap">Samakan semuanya di panel driver, atau tutup device lain dulu.</td></tr>
+    <tr><td>Tampilan lambat bereaksi</td><td class="wrap">Window FFT besar (lihat "window … ms" di readout) atau averaging yang panjang.</td><td class="wrap">Pakai 4K – 8K dengan banding, atau waktu averaging yang lebih pendek.</td></tr>
+    <tr><td>Dropouts &gt; 0 (bar atas)</td><td class="wrap">Audio sempat terputus: komputer terlalu sibuk, atau buffer terlalu kecil.</td><td class="wrap">Tutup program lain, besarkan buffer di Audio Devices, atau kurangi jumlah engine.</td></tr>
   </table>
 </section>
 
 <section id="keys">
   <h2><span lang="en">Keyboard</span><span lang="id">Keyboard</span></h2>
   <table>
-    <tr><td><kbd>Space</kbd></td><td><span lang="en">Capture</span><span lang="id">Capture</span></td><td><kbd>F</kbd></td><td><span lang="en">Find delay</span><span lang="id">Cari delay</span></td></tr>
-    <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td><span lang="en">Capture all</span><span lang="id">Capture semua</span></td><td><kbd>T</kbd></td><td><span lang="en">Delay tracking on/off</span><span lang="id">Delay tracking on/off</span></td></tr>
-    <tr><td><kbd>R</kbd></td><td><span lang="en">Reset averages</span><span lang="id">Reset average</span></td><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>0</kbd></td><td><span lang="en">Switch page</span><span lang="id">Pindah halaman</span></td></tr>
-    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td><span lang="en">Save session</span><span lang="id">Simpan session</span></td><td><kbd>F1</kbd></td><td><span lang="en">Key list and this guide</span><span lang="id">Daftar tombol dan panduan ini</span></td></tr>
-    <tr><td colspan="2"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> · <kbd>Pause</kbd> · <kbd>F12</kbd></td><td colspan="2"><b style="color:var(--alarm)">EMERGENCY STOP</b></td></tr>
+    <tr><td><kbd>Space</kbd></td><td><span lang="en">Capture the selected engine</span><span lang="id">Capture engine yang dipilih</span></td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td><span lang="en">Capture all engines on the page</span><span lang="id">Capture semua engine di halaman</span></td></tr>
+    <tr><td><kbd>R</kbd></td><td><span lang="en">Reset averages</span><span lang="id">Reset average</span></td></tr>
+    <tr><td><kbd>F</kbd></td><td><span lang="en">Find delay (transfer function)</span><span lang="id">Cari delay (transfer function)</span></td></tr>
+    <tr><td><kbd>T</kbd></td><td><span lang="en">Delay tracking on/off</span><span lang="id">Delay tracking on/off</span></td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>0</kbd></td><td><span lang="en">RTA, Spectrograph, Transfer function, Impulse response, SPL, Generator, Devices, Calibration, Data, Settings</span><span lang="id">RTA, Spectrograph, Transfer function, Impulse response, SPL, Generator, Devices, Calibration, Data, Settings</span></td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td><span lang="en">Save the session</span><span lang="id">Simpan session</span></td></tr>
+    <tr><td><kbd>F1</kbd></td><td><span lang="en">Key list, and a button to open this guide</span><span lang="id">Daftar tombol, dan tombol untuk membuka panduan ini</span></td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> · <kbd>Pause</kbd> · <kbd>F12</kbd></td><td><b style="color:var(--alarm)">EMERGENCY STOP</b></td></tr>
   </table>
+  <p lang="en">The keys don't fire while you are typing in a text field.</p>
+  <p lang="id">Tombol-tombol ini tidak aktif saat kamu sedang mengetik di kolom teks.</p>
 </section>
 
 <section id="safety">
   <h2><span lang="en">Safety</span><span lang="id">Keselamatan</span></h2>
   <div lang="en"><ul>
-    <li>The generator always starts <b>off</b>, at −30 dBFS, and fades in. Changing the output device never starts sound.</li>
-    <li>A level step of more than 10 dB asks for confirmation; a safety limit (−6 dBFS by default) caps the level.</li>
-    <li><b>EMERGENCY STOP</b> mutes every output within about 2 ms. A generator whose device was lost stays off when the
-      device returns.</li>
-    <li>Start every measurement quietly and raise the level slowly. Pink noise at full level can damage tweeters and ears.
-      Use hearing protection near loud systems.</li>
+    <li>The generator always starts <b>off</b> at −30 dBFS and <b>fades in</b> (rises smoothly) when enabled. Choosing an
+      output device never starts sound.</li>
+    <li>A level step of more than 10 dB asks for confirmation. The <span class="ui">Safety limit</span> (−6 dBFS by
+      default) caps the level.</li>
+    <li><b>EMERGENCY STOP</b> (red button, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>, <kbd>Pause</kbd>, <kbd>F12</kbd>, or
+      remotely) mutes every output within about 2 ms.</li>
+    <li>If an output device is lost, its generator is muted and <b>stays off</b> when the device returns. You must switch
+      it on again yourself.</li>
+    <li>The line check always ends with the generator off.</li>
+    <li>Start every measurement quietly and raise the level slowly. Full-level pink noise can damage tweeters and hearing.
+      Wear hearing protection near loud systems, and warn people before playing test signals.</li>
   </ul></div>
   <div lang="id"><ul>
-    <li>Generator selalu mulai dalam keadaan <b>mati</b>, di −30 dBFS, dan fade-in. Mengganti output device tidak pernah memulai suara.</li>
-    <li>Kenaikan level lebih dari 10 dB meminta konfirmasi; batas keselamatan (default −6 dBFS) membatasi level.</li>
-    <li><b>EMERGENCY STOP</b> mematikan semua output dalam sekitar 2 ms. Generator yang device-nya sempat hilang tetap mati saat device kembali.</li>
-    <li>Mulai setiap pengukuran dengan pelan dan naikkan level perlahan. Pink noise dengan level penuh bisa merusak tweeter dan telinga.
-      Pakai pelindung telinga di dekat sistem yang keras.</li>
+    <li>Generator selalu mulai dalam keadaan <b>mati</b> di −30 dBFS dan <b>fade-in</b> (naik perlahan) saat dinyalakan. Memilih output
+      device tidak pernah memulai suara.</li>
+    <li>Kenaikan level lebih dari 10 dB meminta konfirmasi. <span class="ui">Safety limit</span> (default −6 dBFS) membatasi level.</li>
+    <li><b>EMERGENCY STOP</b> (tombol merah, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>, <kbd>Pause</kbd>, <kbd>F12</kbd>, atau dari jarak
+      jauh) mematikan semua output dalam sekitar 2 ms.</li>
+    <li>Kalau output device hilang, generator-nya dimatikan dan <b>tetap mati</b> saat device kembali. Kamu harus menyalakannya lagi
+      sendiri.</li>
+    <li>Line check selalu berakhir dengan generator mati.</li>
+    <li>Mulai setiap pengukuran dengan pelan dan naikkan level perlahan. Pink noise level penuh bisa merusak tweeter dan pendengaran.
+      Pakai pelindung telinga di dekat sistem yang keras, dan beri tahu orang-orang sebelum memutar sinyal uji.</li>
   </ul></div>
 </section>
 
 <section id="glossary">
   <h2><span lang="en">Glossary</span><span lang="id">Glosarium</span></h2>
-  <table>
-    <tr><td><b>Coherence</b></td><td><span lang="en">How much of the measured signal is explained by the reference (0–100 %).</span><span lang="id">Seberapa banyak sinyal terukur yang dijelaskan oleh reference (0–100 %).</span></td></tr>
-    <tr><td><b>Crossover</b></td><td><span lang="en">The frequency region where two ways or sources (sub/main) hand over.</span><span lang="id">Area frekuensi tempat dua way atau sumber (sub/main) bergantian.</span></td></tr>
-    <tr><td><b>Delay compensation</b></td><td><span lang="en">Delaying the reference by the travel time so both signals line up.</span><span lang="id">Men-delay reference sebesar waktu tempuh suara agar kedua sinyal sejajar.</span></td></tr>
-    <tr><td><b>ETC</b></td><td><span lang="en">Energy–time curve: the impulse response's energy, for spotting reflections.</span><span lang="id">Energy–time curve: energi impulse response, untuk melihat pantulan.</span></td></tr>
-    <tr><td><b>LAeq</b></td><td><span lang="en">A-weighted equivalent continuous level over a time period.</span><span lang="id">Level kontinu ekuivalen berbobot A selama satu periode waktu.</span></td></tr>
-    <tr><td><b>MTW</b></td><td><span lang="en">Multi-time-window: long FFTs for the lows, short ones for the highs.</span><span lang="id">Multi-time-window: FFT panjang untuk low, pendek untuk high.</span></td></tr>
-    <tr><td><b>Q</b></td><td><span lang="en">Width of an EQ band: a higher Q means narrower.</span><span lang="id">Lebar band EQ: Q makin tinggi berarti makin sempit.</span></td></tr>
-    <tr><td><b>RT60</b></td><td><span lang="en">Time for sound to decay by 60 dB: how reverberant a room is.</span><span lang="id">Waktu yang dibutuhkan suara untuk meluruh 60 dB: seberapa bergema sebuah ruangan.</span></td></tr>
-    <tr><td><b>STI</b></td><td><span lang="en">Speech Transmission Index, 0–1: how intelligible speech is.</span><span lang="id">Speech Transmission Index, 0–1: seberapa jelas ucapan bisa dipahami.</span></td></tr>
+  <table lang="en">
+    <tr><td><b>A / C / Z weighting</b></td><td class="wrap">Filters applied to levels. A follows hearing at moderate levels (less bass), C is flatter for loud levels, Z is none.</td></tr>
+    <tr><td><b>Alignment</b></td><td class="wrap">Choosing delay and polarity so two sources add up in their overlap.</td></tr>
+    <tr><td><b>Averaging</b></td><td class="wrap">Combining measurements over time to steady the curve.</td></tr>
+    <tr><td><b>Calibration</b></td><td class="wrap">Linking dBFS to dB SPL for one mic, gain and interface.</td></tr>
+    <tr><td><b>Cancellation</b></td><td class="wrap">Two arrivals out of phase cancelling at one frequency; shows as a narrow, deep dip.</td></tr>
+    <tr><td><b>Coherence</b></td><td class="wrap">How much of the measured signal is explained by the reference (0 – 100 %); how far to trust the curve.</td></tr>
+    <tr><td><b>Crossover</b></td><td class="wrap">The frequency range where two sources or ways share the work.</td></tr>
+    <tr><td><b>dBFS</b></td><td class="wrap">Level relative to the interface's full scale; 0 dBFS is the maximum.</td></tr>
+    <tr><td><b>dB SPL</b></td><td class="wrap">Sound pressure level in the air, relative to 20 µPa.</td></tr>
+    <tr><td><b>Delay compensation</b></td><td class="wrap">Delaying the reference by the sound's travel time so both signals line up.</td></tr>
+    <tr><td><b>Engine</b></td><td class="wrap">One running measurement in AETHER (an RTA, transfer function or SPL meter).</td></tr>
+    <tr><td><b>ETC</b></td><td class="wrap">Energy–time curve: the impulse response's energy over time, for spotting reflections.</td></tr>
+    <tr><td><b>FFT</b></td><td class="wrap">The calculation that splits a piece of signal into frequencies.</td></tr>
+    <tr><td><b>Feedback</b></td><td class="wrap">A mic picking up its own loudspeaker in a loop; it starts at one frequency.</td></tr>
+    <tr><td><b>Group delay</b></td><td class="wrap">How late each frequency arrives, in milliseconds.</td></tr>
+    <tr><td><b>Impulse response</b></td><td class="wrap">How a system or room responds to a single click: direct sound, reflections, decay.</td></tr>
+    <tr><td><b>LAeq</b></td><td class="wrap">A-weighted average level over a time period; the usual noise-limit measure.</td></tr>
+    <tr><td><b>Magnitude</b></td><td class="wrap">How much louder or quieter the system makes each frequency.</td></tr>
+    <tr><td><b>MTW</b></td><td class="wrap">Multi-time-window: long FFTs for the lows, short ones for the highs.</td></tr>
+    <tr><td><b>Octave</b></td><td class="wrap">A doubling of frequency (e.g. 1 kHz → 2 kHz).</td></tr>
+    <tr><td><b>Phase</b></td><td class="wrap">The timing of a frequency, in degrees; 360° is one full cycle.</td></tr>
+    <tr><td><b>Pink noise</b></td><td class="wrap">Noise with equal energy per octave; the usual measurement signal.</td></tr>
+    <tr><td><b>Polarity</b></td><td class="wrap">Whether the signal is upright or flipped; a flipped source cancels instead of adding.</td></tr>
+    <tr><td><b>Q</b></td><td class="wrap">Width of an EQ band; higher Q = narrower.</td></tr>
+    <tr><td><b>Reference</b></td><td class="wrap">The signal sent into the system, which the transfer function compares against.</td></tr>
+    <tr><td><b>RT60 / T20 / T30 / EDT</b></td><td class="wrap">Reverberation times: how long sound takes to fade by 60 dB, worked out from different parts of the decay.</td></tr>
+    <tr><td><b>Smoothing</b></td><td class="wrap">Combining neighbouring frequencies to show the trend.</td></tr>
+    <tr><td><b>STI</b></td><td class="wrap">Speech Transmission Index, 0 – 1: how intelligible speech is. Above 0.6 is good.</td></tr>
+    <tr><td><b>Target curve</b></td><td class="wrap">The response you want the system to have.</td></tr>
+    <tr><td><b>Trace</b></td><td class="wrap">A captured, frozen curve kept for comparison.</td></tr>
+    <tr><td><b>Transfer function</b></td><td class="wrap">The comparison of a system's output with its input: magnitude, phase, coherence.</td></tr>
+    <tr><td><b>Window</b></td><td class="wrap">The piece of signal one FFT looks at, or the shape applied to it.</td></tr>
   </table>
-  <p style="color:var(--muted);font-size:14px;margin-top:40px">AETHER 0.1.0 · GPL-3.0-or-later</p>
+  <table lang="id">
+    <tr><td><b>Weighting A / C / Z</b></td><td class="wrap">Filter yang diterapkan pada level. A mengikuti pendengaran di level sedang (bass berkurang), C lebih datar untuk level keras, Z tanpa filter.</td></tr>
+    <tr><td><b>Alignment</b></td><td class="wrap">Memilih delay dan polaritas supaya dua sumber menjumlah di bagian yang tumpang-tindih.</td></tr>
+    <tr><td><b>Averaging</b></td><td class="wrap">Menggabungkan pengukuran dari waktu ke waktu supaya kurva stabil.</td></tr>
+    <tr><td><b>Kalibrasi</b></td><td class="wrap">Menghubungkan dBFS dengan dB SPL untuk satu mic, gain dan interface.</td></tr>
+    <tr><td><b>Cancellation</b></td><td class="wrap">Dua kedatangan yang tidak sefase saling meniadakan di satu frekuensi; tampil sebagai lekukan sempit dan dalam.</td></tr>
+    <tr><td><b>Coherence</b></td><td class="wrap">Seberapa banyak sinyal terukur yang dijelaskan oleh reference (0 – 100 %); seberapa jauh kurva bisa dipercaya.</td></tr>
+    <tr><td><b>Crossover</b></td><td class="wrap">Rentang frekuensi tempat dua sumber atau way berbagi tugas.</td></tr>
+    <tr><td><b>dBFS</b></td><td class="wrap">Level relatif terhadap full scale interface; 0 dBFS adalah maksimum.</td></tr>
+    <tr><td><b>dB SPL</b></td><td class="wrap">Tingkat tekanan suara di udara, relatif terhadap 20 µPa.</td></tr>
+    <tr><td><b>Delay compensation</b></td><td class="wrap">Men-delay reference sebesar waktu tempuh suara supaya kedua sinyal sejajar.</td></tr>
+    <tr><td><b>Engine</b></td><td class="wrap">Satu pengukuran yang berjalan di AETHER (RTA, transfer function atau meter SPL).</td></tr>
+    <tr><td><b>ETC</b></td><td class="wrap">Energy–time curve: energi impulse response terhadap waktu, untuk melihat pantulan.</td></tr>
+    <tr><td><b>FFT</b></td><td class="wrap">Perhitungan yang memecah sepotong sinyal menjadi frekuensi-frekuensinya.</td></tr>
+    <tr><td><b>Feedback</b></td><td class="wrap">Mic menangkap loudspeaker-nya sendiri secara berulang; mulai di satu frekuensi.</td></tr>
+    <tr><td><b>Group delay</b></td><td class="wrap">Seberapa terlambat tiap frekuensi tiba, dalam milidetik.</td></tr>
+    <tr><td><b>Impulse response</b></td><td class="wrap">Respons sistem atau ruangan terhadap satu bunyi "klik": suara langsung, pantulan, peluruhan.</td></tr>
+    <tr><td><b>LAeq</b></td><td class="wrap">Level rata-rata berbobot A selama suatu periode; ukuran yang biasa dipakai untuk batas kebisingan.</td></tr>
+    <tr><td><b>Magnitude</b></td><td class="wrap">Seberapa lebih keras atau lebih pelan sistem membuat tiap frekuensi.</td></tr>
+    <tr><td><b>MTW</b></td><td class="wrap">Multi-time-window: FFT panjang untuk low, pendek untuk high.</td></tr>
+    <tr><td><b>Oktaf</b></td><td class="wrap">Lipat dua frekuensi (mis. 1 kHz → 2 kHz).</td></tr>
+    <tr><td><b>Phase</b></td><td class="wrap">Waktu sebuah frekuensi, dalam derajat; 360° adalah satu siklus penuh.</td></tr>
+    <tr><td><b>Pink noise</b></td><td class="wrap">Noise dengan energi sama per oktaf; sinyal ukur yang paling umum.</td></tr>
+    <tr><td><b>Polaritas</b></td><td class="wrap">Apakah sinyalnya tegak atau terbalik; sumber yang terbalik saling meniadakan, bukan menjumlah.</td></tr>
+    <tr><td><b>Q</b></td><td class="wrap">Lebar band EQ; Q makin tinggi = makin sempit.</td></tr>
+    <tr><td><b>Reference</b></td><td class="wrap">Sinyal yang dikirim ke sistem, yang dijadikan pembanding oleh transfer function.</td></tr>
+    <tr><td><b>RT60 / T20 / T30 / EDT</b></td><td class="wrap">Waktu dengung: berapa lama suara butuh untuk memudar 60 dB, dihitung dari bagian peluruhan yang berbeda.</td></tr>
+    <tr><td><b>Smoothing</b></td><td class="wrap">Menggabungkan frekuensi yang bersebelahan untuk menunjukkan tren.</td></tr>
+    <tr><td><b>STI</b></td><td class="wrap">Speech Transmission Index, 0 – 1: seberapa jelas ucapan bisa dipahami. Di atas 0,6 sudah baik.</td></tr>
+    <tr><td><b>Target curve</b></td><td class="wrap">Respons yang diinginkan untuk sistem.</td></tr>
+    <tr><td><b>Trace</b></td><td class="wrap">Kurva yang sudah di-capture dan dibekukan untuk perbandingan.</td></tr>
+    <tr><td><b>Transfer function</b></td><td class="wrap">Perbandingan output sistem dengan input-nya: magnitude, phase, coherence.</td></tr>
+    <tr><td><b>Window</b></td><td class="wrap">Potongan sinyal yang dilihat oleh satu FFT, atau bentuk yang diterapkan padanya.</td></tr>
+  </table>
+  <p class="meta" style="margin-top:40px">AETHER 0.1.0 · GPL-3.0-or-later</p>
 </section>
 </main>
 </div>
 <script>
-  (function () {
-    var saved = null;
-    try { saved = localStorage.getItem("aether-guide-lang"); } catch (e) {}
-    var asked = (location.search + location.hash).match(/lang=(en|id)/);
-    var lang = asked ? asked[1] : saved || ((navigator.language || "").toLowerCase().indexOf("id") === 0 ? "id" : "en");
-    function set(l) {
-      document.body.setAttribute("data-lang", l);
-      document.documentElement.lang = l;
-      document.querySelectorAll(".langs button").forEach(function (b) { b.classList.toggle("on", b.dataset.set === l); });
-      try { localStorage.setItem("aether-guide-lang", l); } catch (e) {}
+(function () {
+  // ---- language -------------------------------------------------------------------------------------
+  var saved = null;
+  try { saved = localStorage.getItem("aether-guide-lang"); } catch (e) {}
+  var asked = (location.search + location.hash).match(/lang=(en|id)/);
+  var lang = asked ? asked[1] : saved || ((navigator.language || "").toLowerCase().indexOf("id") === 0 ? "id" : "en");
+  var q = document.getElementById("q");
+  var results = document.getElementById("results");
+  var toc = document.getElementById("toc");
+
+  function setLang(l) {
+    lang = l;
+    document.body.setAttribute("data-lang", l);
+    document.documentElement.lang = l;
+    document.querySelectorAll(".langs button").forEach(function (b) { b.classList.toggle("on", b.dataset.set === l); });
+    q.placeholder = l === "id" ? "Cari…  ( / )" : "Search…  ( / )";
+    try { localStorage.setItem("aether-guide-lang", l); } catch (e) {}
+    if (q.value) search(q.value);
+  }
+  document.querySelectorAll(".langs button").forEach(function (b) { b.addEventListener("click", function () { setLang(b.dataset.set); }); });
+
+  // ---- search ---------------------------------------------------------------------------------------
+  // Searches the visible language only. Each section is one result; matches are highlighted in the page.
+  function visible(el) {
+    for (var n = el; n && n !== document.body; n = n.parentElement) {
+      var l = n.getAttribute && n.getAttribute("lang");
+      if (l && l !== lang) return false;
     }
-    document.querySelectorAll(".langs button").forEach(function (b) { b.addEventListener("click", function () { set(b.dataset.set); }); });
-    set(lang);
-  })();
+    return true;
+  }
+  function sectionText(sec) {
+    var out = [];
+    var walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
+    for (var t = walker.nextNode(); t; t = walker.nextNode())
+      if (visible(t.parentElement)) out.push(t.nodeValue);
+    return out.join(" ").replace(/\s+/g, " ").replace(/\s+([,.;:!?)])/g, "$1").replace(/\(\s+/g, "(");
+  }
+  function clearMarks() {
+    document.querySelectorAll("main mark").forEach(function (m) {
+      var p = m.parentNode;
+      p.replaceChild(document.createTextNode(m.textContent), m);
+      p.normalize();
+    });
+  }
+  function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function markIn(sec, words) {
+    var re = new RegExp("(" + words.map(escapeRe).join("|") + ")", "gi");
+    var nodes = [];
+    var walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
+    for (var t = walker.nextNode(); t; t = walker.nextNode()) {
+      re.lastIndex = 0;
+      if (visible(t.parentElement) && re.test(t.nodeValue)) nodes.push(t);
+    }
+    nodes.forEach(function (t) {
+      var frag = document.createDocumentFragment();
+      t.nodeValue.split(re).forEach(function (part, i) {
+        if (i % 2 === 1) { var m = document.createElement("mark"); m.textContent = part; frag.appendChild(m); }
+        else if (part) frag.appendChild(document.createTextNode(part));
+      });
+      t.parentNode.replaceChild(frag, t);
+    });
+  }
+  function titleOf(sec) {
+    var h = sec.querySelector("h1, h2");
+    if (!h) return sec.id;
+    var parts = [];
+    h.childNodes.forEach(function (c) {
+      if (c.nodeType === 3) parts.push(c.nodeValue);
+      else if (!c.getAttribute("lang") || c.getAttribute("lang") === lang) parts.push(c.textContent);
+    });
+    return parts.join("").trim();
+  }
+  function search(raw) {
+    clearMarks();
+    var words = raw.toLowerCase().split(/\s+/).filter(function (w) { return w.length > 1; });
+    results.innerHTML = "";
+    toc.style.display = words.length ? "none" : "";
+    if (!words.length) return;
+    var hits = [];
+    document.querySelectorAll("main > section").forEach(function (sec) {
+      var text = sectionText(sec), low = text.toLowerCase();
+      var score = 0;
+      for (var i = 0; i < words.length; ++i) {
+        var c = low.split(words[i]).length - 1;
+        if (!c) return;
+        score += c;
+      }
+      if (titleOf(sec).toLowerCase().indexOf(words[0]) >= 0) score += 20;
+      var at = low.indexOf(words[0]);
+      var snippet = (at > 40 ? "…" : "") + text.substring(Math.max(0, at - 40), at + 90).trim() + "…";
+      hits.push({ sec: sec, score: score, snippet: snippet });
+    });
+    hits.sort(function (a, b) { return b.score - a.score; });
+    if (!hits.length) {
+      results.innerHTML = '<div class="none">' + (lang === "id" ? "Tidak ditemukan." : "No results.") + "</div>";
+      return;
+    }
+    hits.slice(0, 15).forEach(function (h) {
+      markIn(h.sec, words);
+      var a = document.createElement("a");
+      a.href = "#" + h.sec.id;
+      var b = document.createElement("b"); b.textContent = titleOf(h.sec);
+      var s = document.createElement("span"); s.textContent = h.snippet;
+      a.appendChild(b); a.appendChild(s);
+      a.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        var first = h.sec.querySelector("mark");
+        (first || h.sec).scrollIntoView({ behavior: "smooth", block: first ? "center" : "start" });
+      });
+      results.appendChild(a);
+    });
+  }
+  var timer = null;
+  q.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { search(q.value.trim()); }, 120); });
+  q.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { q.value = ""; search(""); q.blur(); }
+    if (e.key === "Enter") { var first = results.querySelector("a"); if (first) first.click(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.key === "/" || (e.key === "k" && (e.ctrlKey || e.metaKey))) && document.activeElement !== q) { e.preventDefault(); q.focus(); q.select(); }
+  });
+
+  setLang(lang);
+  var askedQuery = (location.search + location.hash).match(/[?&#]q=([^&#]+)/);
+  if (askedQuery) { q.value = decodeURIComponent(askedQuery[1].replace(/\+/g, " ")); search(q.value); }
+})();
 </script>
 </body>
 </html>

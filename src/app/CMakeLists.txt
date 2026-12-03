@@ -41,6 +41,20 @@ qt_add_qml_module(aether
         web/index.html
 )
 
+# Logo: the exe icon and version info on Windows; PNG sizes for the window icon and the toolbar.
+if(WIN32)
+    enable_language(RC)
+    target_sources(aether PRIVATE aether.rc)
+    set_source_files_properties(aether.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/assets/logo/aether.ico)
+endif()
+qt_add_resources(aether "aether_logo"
+    PREFIX "/logo"
+    BASE ${CMAKE_SOURCE_DIR}/assets/logo
+    FILES ${CMAKE_SOURCE_DIR}/assets/logo/aether-16.png ${CMAKE_SOURCE_DIR}/assets/logo/aether-24.png
+          ${CMAKE_SOURCE_DIR}/assets/logo/aether-32.png ${CMAKE_SOURCE_DIR}/assets/logo/aether-48.png
+          ${CMAKE_SOURCE_DIR}/assets/logo/aether-64.png ${CMAKE_SOURCE_DIR}/assets/logo/aether-128.png
+          ${CMAKE_SOURCE_DIR}/assets/logo/aether-256.png)
+
 # The user guide (docs/guide) and its screenshots (docs/images) are built into the executable; the app extracts
 # them to the user's data folder and opens them in the browser (AppController::openGuide).
 file(GLOB AETHER_GUIDE_IMAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/images/*.jpg)

@@ -8,6 +8,7 @@
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -178,6 +179,11 @@ int main(int argc, char** argv) {
     QGuiApplication::setApplicationName("AETHER");
     QGuiApplication::setOrganizationName("AETHER");
     QGuiApplication::setApplicationVersion("0.1.0");
+    {
+        QIcon icon;  // window and taskbar icon (the exe's own icon comes from aether.rc)
+        for (int s : {16, 24, 32, 48, 64, 128, 256}) icon.addFile(QString(":/logo/aether-%1.png").arg(s), QSize(s, s));
+        QGuiApplication::setWindowIcon(icon);
+    }
     applyDarkPalette(app);
 
     QCommandLineParser parser;

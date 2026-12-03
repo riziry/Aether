@@ -70,6 +70,7 @@ ApplicationWindow {
             anchors.leftMargin: 12
             anchors.rightMargin: 8
             spacing: 10
+            Image { source: "qrc:/logo/aether-64.png"; sourceSize: Qt.size(26, 26); Layout.preferredWidth: 26; Layout.preferredHeight: 26; smooth: true; mipmap: true }
             Text { text: "AETHER"; color: Theme.accent; font.pixelSize: 17; font.bold: true; font.letterSpacing: 3 }
             Text { text: App.sessionName + (App.sessionPath !== "" ? "" : "  (not saved)"); color: Theme.text; font.pixelSize: 13; Layout.maximumWidth: 260; elide: Text.ElideRight }
             ToolButton { text: "New"; onClicked: App.newSession() }
